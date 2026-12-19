@@ -5,6 +5,7 @@ import { Follower } from './follow.js';
 import { findAlbums, loadAlbum } from './albums.js';
 
 const IS_BC1 = /\bBC-1\b|2367:9d24/i;
+const ON_WINDOWS = /Windows/.test(navigator.userAgent);
 
 // Control changes on channel 1. Only the first four are in teenage engineering's guide.
 // Play also pauses a disc that is already playing.
@@ -568,6 +569,9 @@ function message() {
   if (!connected) return ['Play CDs through this computer', 'Your browser will ask to use your microphone and MIDI devices. The BC-1 counts as both, so allow them.'];
   if (problem === 'mic-blocked') return ['Microphone access is blocked', 'The BC-1’s sound arrives as a microphone. Allow the microphone in this site’s settings, next to the address, then reload.'];
   if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close any app that is recording from it, then unplug it and plug it back in.'];
+  // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
+  if (!stream && output && ON_WINDOWS) return ['The disc’s sound is off in Windows', 'Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. It connects by itself.'];
+  if (!stream && output) return ['Can’t find the disc’s sound', 'Its buttons work, but this computer isn’t offering its sound. Unplug it and plug it back in.'];
   if (!stream) return ['Waiting for the BC-1', 'Plug it in, or switch your KVM to this computer. It connects by itself.'];
   if (speakerBlocked || audio.context.state !== 'running') return ['Click to turn on sound', 'Your browser waits for a click on the page before it plays anything.'];
   if (play === 'starting') return ['Starting the disc', 'This takes about 10 seconds.'];

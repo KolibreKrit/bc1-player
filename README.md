@@ -10,7 +10,8 @@ your game in the same headphones.
 1. Connect the BC-1's USB-C port to the computer, or to a KVM's USB port.
 2. Open the page in Chrome or Edge and press Connect. Allow the microphone and MIDI devices:
    the BC-1 counts as both.
-3. Put in a disc and press Play.
+3. On Windows, turn on the BC-1's sound the first time (see below).
+4. Put in a disc and press Play.
 
 The disc plays through your normal output, mixed with everything else. The volume slider only
 changes the disc. Leave the page open while you play; it can be in the background.
@@ -19,6 +20,15 @@ With a KVM, open the page on both computers. Whichever one has the BC-1 connects
 
 Your keyboard's media keys control the disc too. The page shows the last one it received, so you
 can check that they reach it while a game is in front.
+
+### Turn on the sound in Windows
+
+Windows can list the BC-1 as a CD player and leave its sound disabled. The buttons then work, but
+you hear nothing.
+
+1. Press Windows+R, type `mmsys.cpl` and press Enter.
+2. Open the Recording tab, right-click the list and tick Show Disabled Devices.
+3. Right-click CD Player (BC-1) and choose Enable. The page connects by itself.
 
 ## Track names
 
@@ -56,6 +66,8 @@ When you change the disc, press Stop and then "New disc".
 | You see | Try |
 | --- | --- |
 | Waiting for the BC-1 | Use a regular USB port on the KVM. Ports meant for a keyboard and mouse often ignore other devices. |
+| The disc's sound is off in Windows | Follow [Turn on the sound in Windows](#turn-on-the-sound-in-windows). |
+| Can't find the disc's sound | Unplug the BC-1 and plug it back in, then check that the computer lists it as a sound input. |
 | Microphone access is blocked | Allow the microphone in the site settings next to the address, then reload. |
 | Another app is using the BC-1 | Close anything recording from it. On Windows, also turn off exclusive mode in its recording properties. |
 | Buttons are off | Allow MIDI devices in the site settings, and close other music apps. |
