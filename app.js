@@ -13,7 +13,6 @@ const CONTROL = { play: 23, stop: 24, next: 25, previous: 26, speed: 28, saveCue
 const NORMAL_SPEED = 64;
 const PRESS_SPACING = 30; // ms between skips sent in a row
 const KEY_NAMES = { previous: 'Previous', play: 'Play', pause: 'Pause', stop: 'Stop', next: 'Next' };
-const SEARCH_HINT = 'The BC-1 doesn’t say which disc is in it. Search for the album to see its tracks.';
 
 const SPIN_UP_LIMIT = 25_000; // discs take about 8 s to start
 const SILENCE_LIMIT = 15_000; // longer than the gap between tracks
@@ -375,7 +374,7 @@ function setAlbum(next) {
   ui.search.hidden = Boolean(album);
   ui.album.hidden = !album;
   ui.results.replaceChildren();
-  ui.searchNote.textContent = album ? '' : SEARCH_HINT;
+  ui.searchNote.textContent = '';
   ui.cover.hidden = !album?.cover;
   if (album?.cover) ui.cover.src = album.cover;
   else ui.cover.removeAttribute('src');
@@ -583,22 +582,22 @@ function readout() {
 }
 
 function message() {
-  if (!supported) return ['This browser can’t run the BC-1', 'The page needs MIDI, which Safari and Firefox don’t have. Open it in Chrome or Edge on a computer.'];
-  if (!connected) return ['Play CDs from the BC-1 through this computer', 'The disc plays through your normal output, mixed with everything else. The browser will ask to use your microphone and MIDI devices. The BC-1 counts as both, so allow them.'];
+  if (!supported) return ['This browser can’t run the BC-1', 'Open this page in Chrome or Edge on a computer.'];
+  if (!connected) return ['Play CDs from the BC-1 through this computer', 'Your browser will ask to use your microphone and MIDI devices. The BC-1 counts as both, so allow them.'];
   if (problem === 'mic-blocked') return ['Microphone access is blocked', 'The BC-1’s sound arrives as a microphone. Allow the microphone in the site settings next to the address, then reload.'];
   if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close any app that is recording from it, then unplug the BC-1 and plug it back in.'];
   // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
-  if (!stream && output && ON_WINDOWS) return ['The BC-1’s sound is disabled in Windows', 'The buttons work, but Windows has the sound disabled. Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. The page connects by itself.'];
+  if (!stream && output && ON_WINDOWS) return ['The BC-1’s sound is disabled in Windows', 'Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. The page connects by itself.'];
   if (!stream && output) return ['Can’t find the BC-1’s sound', 'The buttons work, but the computer isn’t offering the sound. Unplug the BC-1 and plug it back in.'];
   if (!stream) return ['Waiting for the BC-1', 'Plug it in, or switch your KVM to this computer. It connects by itself.'];
-  if (speakerBlocked || audio.context.state !== 'running') return ['Click the page to turn on sound', 'The browser doesn’t play anything until the page has been clicked once.'];
+  if (speakerBlocked || audio.context.state !== 'running') return ['Click the page to turn on sound', ''];
   if (play === 'starting') return ['Starting the disc', 'This takes about ten seconds.'];
   if (play === 'no-sound') return ['No sound from the disc', 'Check that the BC-1 is on and has a disc in it, then press Play again.'];
   const track = currentTrack();
   const from = track && (track.artist === album.artist ? `${album.artist}, ${album.title}` : `${track.artist}, ${album.title}`);
-  if (play === 'playing') return track ? [track.title, from] : ['Playing', album ? 'Working out which track this is.' : 'Search for the album below to see track names.'];
+  if (play === 'playing') return track ? [track.title, from] : ['Playing', ''];
   if (play === 'paused') return ['Paused', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on.'];
-  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or press New disc for another disc.'];
+  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or put in another disc.'];
   return ['Ready', 'Put in a disc and press Play.'];
 }
 
@@ -612,6 +611,7 @@ function render() {
   setText(ui.status, status);
   ui.status.classList.toggle('long', status.length > 26);
   setText(ui.detail, detail);
+  ui.detail.hidden = !detail;
   setText(ui.lcdTrack, face.number);
   setText(ui.lcdTime, face.time);
   setText(ui.lcdTotal, face.total);
@@ -642,17 +642,17 @@ function render() {
     setText(ui.pick, picking ? 'Cancel' : 'Pick the playing track');
     let note = 'Click a track to play it.';
     if (picking) note = 'Click the track that’s playing now.';
-    else if (!sure) note = 'The highlighted track may be wrong, because the disc skipped or was unplugged. Use Pick the playing track to correct it.';
+    else if (!sure) note = 'This may be the wrong track, because the disc skipped or was unplugged.';
     setText(ui.trackNote, note);
   }
   ui.newDisc.hidden = play !== 'idle' || !(trace.levels.length || album);
 
-  let keys = lastKey
-    ? `Media keys work. The last one pressed was ${KEY_NAMES[lastKey]}.`
-    : 'Your keyboard’s media keys should work too. None pressed yet.';
+  // Nothing is shown until a media key arrives or the buttons stop working.
+  let keys = lastKey ? `Last media key pressed: ${KEY_NAMES[lastKey]}.` : '';
   if (midiBlocked) keys = 'The buttons are off because MIDI is blocked. Allow MIDI devices in the site settings next to the address, then reload.';
   else if (stream && midi && !output) keys = 'The buttons are off because another app is using the BC-1’s MIDI connection.';
   setText(ui.keys, keys);
+  ui.keys.parentElement.hidden = !keys && ui.newDisc.hidden;
 }
 
 // Start
