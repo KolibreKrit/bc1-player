@@ -1,10 +1,10 @@
 {
   "name": "BC-1 player",
   "short_name": "BC-1",
-  "description": "Play CDs from an EP/BC-1 through this computer.",
+  "description": "Play the CD in an EP/BC-1 through this computer.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#1d2f8e",
-  "theme_color": "#1d2f8e",
+  "background_color": "#dadad6",
+  "theme_color": "#dadad6",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

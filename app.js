@@ -13,6 +13,7 @@ const CONTROL = { play: 23, stop: 24, next: 25, previous: 26, speed: 28, saveCue
 const NORMAL_SPEED = 64;
 const PRESS_SPACING = 30; // ms between skips sent in a row
 const KEY_NAMES = { previous: 'Previous', play: 'Play', pause: 'Pause', stop: 'Stop', next: 'Next' };
+const SEARCH_HINT = 'The BC-1 doesn’t say which disc is in it. Search for the album to see its tracks.';
 
 const SPIN_UP_LIMIT = 25_000; // discs take about 8 s to start
 const SILENCE_LIMIT = 15_000; // longer than the gap between tracks
@@ -30,7 +31,8 @@ const MUSIC = {
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  status: $('status'), detail: $('detail'), time: $('time'), connect: $('connect'), controls: $('controls'),
+  status: $('status'), detail: $('detail'), connect: $('connect'), controls: $('controls'),
+  lcd: $('lcd'), lcdTrack: $('lcd-track'), lcdTime: $('lcd-time'), lcdTotal: $('lcd-total'), vu: [...document.querySelectorAll('#vu i')],
   previous: $('previous'), play: $('play'), playIcon: $('play-icon'), playLabel: $('play-label'), stop: $('stop'), next: $('next'),
   volume: $('volume'), volumeValue: $('volume-value'),
   speed: $('speed'), speedValue: $('speed-value'), speedReset: $('speed-reset'),
@@ -285,11 +287,10 @@ function setSpeed(value) {
 }
 
 function useCue(i) {
-  const name = `cue ${i + 1}`;
   if (saving) {
     if (!send(CONTROL.saveCue[i])) return;
     saving = false;
-    cueNote = `Saved ${name}.`;
+    cueNote = `Saved cue ${i + 1}.`;
     if (album) {
       album.cues[i] = follower.index === null || follower.at === null ? null : { index: follower.index, at: follower.at };
       rememberAlbum();
@@ -374,7 +375,7 @@ function setAlbum(next) {
   ui.search.hidden = Boolean(album);
   ui.album.hidden = !album;
   ui.results.replaceChildren();
-  ui.searchNote.textContent = '';
+  ui.searchNote.textContent = album ? '' : SEARCH_HINT;
   ui.cover.hidden = !album?.cover;
   if (album?.cover) ui.cover.src = album.cover;
   else ui.cover.removeAttribute('src');
@@ -414,7 +415,7 @@ async function lookUp(note, work) {
   try {
     return await work(signal);
   } catch {
-    if (!signal.aborted) ui.searchNote.textContent = 'Couldn’t reach MusicBrainz, or it’s busy. Try again in a moment.';
+    if (!signal.aborted) ui.searchNote.textContent = 'Couldn’t reach MusicBrainz. Try again in a moment.';
     return null;
   }
 }
@@ -428,7 +429,7 @@ async function search(event) {
   if (!discs) return;
   ui.searchNote.textContent = discs.length
     ? 'Pick the one with the same number of tracks as your disc.'
-    : 'No CDs found. Try the album’s title and the artist.';
+    : 'No CDs found. Try the album title and the artist.';
   ui.results.replaceChildren(...discs.map((disc) => {
     const facts = [disc.artist, disc.year, disc.discs > 1 && `disc ${disc.disc}`, `${disc.count} tracks`].filter(Boolean).join(', ');
     const button = makeButton([disc.title], 'span', async () => {
@@ -487,7 +488,7 @@ const trace = {
     drawing.beginPath();
     drawing.arc(centre, centre, this.radius(slot), angle, angle + (2 * Math.PI) / SLOTS_PER_TURN + 0.002);
     drawing.lineWidth = Math.max(1, pitch * 0.95 * loudness);
-    drawing.strokeStyle = `rgb(29 47 142 / ${0.3 + 0.7 * loudness})`;
+    drawing.strokeStyle = `rgb(22 22 22 / ${0.25 + 0.75 * loudness})`;
     drawing.stroke();
   },
 
@@ -506,6 +507,19 @@ const trace = {
     ui.trace.style.transform = still.matches ? '' : `rotate(${-degrees}deg)`;
     ui.arm.style.transform = still.matches ? `rotate(${degrees}deg)` : '';
     ui.arm.firstElementChild.style.top = `${top}%`;
+  },
+};
+
+// Level LEDs under the readout. Each one is 4 dB, and the first lights at -48 dB.
+
+const meter = {
+  lit: -1,
+  show(rms) {
+    const db = rms > SILENT ? 20 * Math.log10(rms) : -Infinity;
+    const count = Math.max(0, Math.min(ui.vu.length, Math.ceil((db + 48) / 4)));
+    if (count === this.lit) return;
+    this.lit = count;
+    ui.vu.forEach((led, i) => led.classList.toggle('on', i < count));
   },
 };
 
@@ -533,6 +547,7 @@ function tick() {
     play = 'idle';
     if (follower && follower.index === follower.last) follower.lost(); // the disc has ended
   }
+  meter.show(play === 'playing' ? rms : 0);
   if (play === 'playing') {
     trace.add(rms, now);
     follower?.tick(seconds, rms, speedPercent() / 100);
@@ -556,31 +571,34 @@ function clock(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-function timeText() {
-  if (play !== 'playing' && play !== 'paused') return '';
+// The readout under the disc: track number, time into it, and its length.
+function readout() {
+  const live = play === 'playing' || play === 'paused';
   const track = currentTrack();
-  if (!track) return `${clock((trace.levels.length * SLOT) / 1000)} played`;
-  if (follower.at === null) return '';
-  return track.seconds ? `${clock(follower.at)} of ${clock(track.seconds)}` : clock(follower.at);
+  const number = track ? String(follower.index + 1).padStart(2, '0') : '--';
+  if (!live) return { number, time: '--:--', total: '', idle: true };
+  if (!track) return { number, time: clock((trace.levels.length * SLOT) / 1000), total: 'played', idle: false };
+  if (follower.at === null) return { number, time: '--:--', total: '', idle: false };
+  return { number, time: clock(follower.at), total: track.seconds ? `of ${clock(track.seconds)}` : '', idle: false };
 }
 
 function message() {
-  if (!supported) return ['This browser can’t run the BC-1', 'Open this page in Chrome or Edge on a computer.'];
-  if (!connected) return ['Play CDs through this computer', 'Your browser will ask to use your microphone and MIDI devices. The BC-1 counts as both, so allow them.'];
-  if (problem === 'mic-blocked') return ['Microphone access is blocked', 'The BC-1’s sound arrives as a microphone. Allow the microphone in this site’s settings, next to the address, then reload.'];
-  if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close any app that is recording from it, then unplug it and plug it back in.'];
+  if (!supported) return ['This browser can’t run the BC-1', 'The page needs MIDI, which Safari and Firefox don’t have. Open it in Chrome or Edge on a computer.'];
+  if (!connected) return ['Play CDs from the BC-1 through this computer', 'The disc plays through your normal output, mixed with everything else. The browser will ask to use your microphone and MIDI devices. The BC-1 counts as both, so allow them.'];
+  if (problem === 'mic-blocked') return ['Microphone access is blocked', 'The BC-1’s sound arrives as a microphone. Allow the microphone in the site settings next to the address, then reload.'];
+  if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close any app that is recording from it, then unplug the BC-1 and plug it back in.'];
   // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
-  if (!stream && output && ON_WINDOWS) return ['The disc’s sound is off in Windows', 'Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. It connects by itself.'];
-  if (!stream && output) return ['Can’t find the disc’s sound', 'Its buttons work, but this computer isn’t offering its sound. Unplug it and plug it back in.'];
+  if (!stream && output && ON_WINDOWS) return ['The BC-1’s sound is disabled in Windows', 'The buttons work, but Windows has the sound disabled. Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. The page connects by itself.'];
+  if (!stream && output) return ['Can’t find the BC-1’s sound', 'The buttons work, but the computer isn’t offering the sound. Unplug the BC-1 and plug it back in.'];
   if (!stream) return ['Waiting for the BC-1', 'Plug it in, or switch your KVM to this computer. It connects by itself.'];
-  if (speakerBlocked || audio.context.state !== 'running') return ['Click to turn on sound', 'Your browser waits for a click on the page before it plays anything.'];
-  if (play === 'starting') return ['Starting the disc', 'This takes about 10 seconds.'];
+  if (speakerBlocked || audio.context.state !== 'running') return ['Click the page to turn on sound', 'The browser doesn’t play anything until the page has been clicked once.'];
+  if (play === 'starting') return ['Starting the disc', 'This takes about ten seconds.'];
   if (play === 'no-sound') return ['No sound from the disc', 'Check that the BC-1 is on and has a disc in it, then press Play again.'];
   const track = currentTrack();
   const from = track && (track.artist === album.artist ? `${album.artist}, ${album.title}` : `${track.artist}, ${album.title}`);
-  if (play === 'playing') return track ? [track.title, from] : ['Playing', 'One turn of the disc is a minute.'];
+  if (play === 'playing') return track ? [track.title, from] : ['Playing', album ? 'Working out which track this is.' : 'Search for the album below to see track names.'];
   if (play === 'paused') return ['Paused', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on.'];
-  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or put in another disc.'];
+  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or press New disc for another disc.'];
   return ['Ready', 'Put in a disc and press Play.'];
 }
 
@@ -590,12 +608,14 @@ function setText(element, text) {
 
 function render() {
   const [status, detail] = message();
-  const time = timeText();
+  const face = readout();
   setText(ui.status, status);
-  ui.status.classList.toggle('long', status.length > 22);
+  ui.status.classList.toggle('long', status.length > 26);
   setText(ui.detail, detail);
-  setText(ui.time, time);
-  ui.time.hidden = !time;
+  setText(ui.lcdTrack, face.number);
+  setText(ui.lcdTime, face.time);
+  setText(ui.lcdTotal, face.total);
+  ui.lcd.classList.toggle('is-idle', face.idle);
   ui.connect.hidden = !supported || connected;
   ui.controls.hidden = !supported || !connected;
   document.body.classList.toggle('is-playing', play === 'playing');
@@ -606,10 +626,10 @@ function render() {
 
   if (play !== 'playing' || !output) saving = false;
   ui.saveCue.disabled = play !== 'playing' || !output;
-  setText(ui.saveCue, saving ? 'Cancel' : 'Save a cue');
+  setText(ui.saveCue, saving ? 'Cancel' : 'Set a cue');
   ui.saveCue.parentElement.classList.toggle('is-saving', saving);
-  ui.cues.forEach((button, i) => button.setAttribute('aria-label', saving ? `Save as cue ${i + 1}` : `Play cue ${i + 1}`));
-  setText(ui.cueNote, saving ? 'Pick 1, 2 or 3. It replaces the cue saved there.' : cueNote);
+  ui.cues.forEach((button, i) => button.setAttribute('aria-label', saving ? `Set cue ${i + 1} here` : `Jump to cue ${i + 1}`));
+  setText(ui.cueNote, saving ? 'Press 1, 2 or 3. It replaces the cue saved there.' : cueNote);
 
   if (album) {
     const { index, sure } = follower;
@@ -619,18 +639,18 @@ function render() {
       if (i === index) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
     });
-    setText(ui.pick, picking ? 'Cancel' : 'Set the playing track');
+    setText(ui.pick, picking ? 'Cancel' : 'Pick the playing track');
     let note = 'Click a track to play it.';
     if (picking) note = 'Click the track that’s playing now.';
-    else if (!sure) note = 'This may be the wrong track, because the disc skipped or was unplugged.';
+    else if (!sure) note = 'The highlighted track may be wrong, because the disc skipped or was unplugged. Use Pick the playing track to correct it.';
     setText(ui.trackNote, note);
   }
   ui.newDisc.hidden = play !== 'idle' || !(trace.levels.length || album);
 
   let keys = lastKey
-    ? `Media keys work. The last one was ${KEY_NAMES[lastKey]}.`
+    ? `Media keys work. The last one pressed was ${KEY_NAMES[lastKey]}.`
     : 'Your keyboard’s media keys should work too. None pressed yet.';
-  if (midiBlocked) keys = 'The buttons are off because MIDI is blocked. Allow MIDI devices in this site’s settings, then reload.';
+  if (midiBlocked) keys = 'The buttons are off because MIDI is blocked. Allow MIDI devices in the site settings next to the address, then reload.';
   else if (stream && midi && !output) keys = 'The buttons are off because another app is using the BC-1’s MIDI connection.';
   setText(ui.keys, keys);
 }
