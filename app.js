@@ -104,8 +104,7 @@ function closeStream() {
   play = 'idle';
 }
 
-// Finding the BC-1. This runs again whenever a device comes or goes, which is how
-// the page follows a KVM switch.
+// Finding the BC-1. This runs again whenever a device comes or goes.
 
 async function findInput() {
   let inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
@@ -589,7 +588,7 @@ function message() {
   // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
   if (!stream && output && ON_WINDOWS) return ['The BC-1’s sound is disabled in Windows', 'Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. The page connects by itself.'];
   if (!stream && output) return ['Can’t find the BC-1’s sound', 'Unplug the BC-1 and plug it back in.'];
-  if (!stream) return ['Waiting for the BC-1', 'Plug it in, or switch your KVM to this computer. It connects by itself.'];
+  if (!stream) return ['Waiting for the BC-1', 'Plug it in. It connects by itself.'];
   if (speakerBlocked || audio.context.state !== 'running') return ['Click the page to turn on sound', ''];
   if (play === 'starting') return ['Starting the disc', ''];
   if (play === 'no-sound') return ['No sound from the disc', 'Check that the BC-1 is on and has a disc in it, then press Play again.'];
