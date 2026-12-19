@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>BC-1 player</title>
+  <meta name="description" content="Play CDs from an EP/BC-1 through this computer, alongside games and everything else.">
+  <meta name="theme-color" content="#1d2f8e">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <div class="disc" aria-hidden="true">
+      <div class="disc-surface"></div>
+      <canvas id="trace"></canvas>
+      <div id="arm"><i></i></div>
+    </div>
+
+    <div class="panel">
+      <div role="status">
+        <h1 id="status">BC-1 player</h1>
+        <p id="detail"></p>
+      </div>
+
+      <button id="connect" class="connect" type="button" hidden>Connect</button>
+
+      <div id="controls" hidden>
+        <div class="transport" role="group" aria-label="Disc controls">
+          <button type="button" data-command="previous" aria-label="Previous track">
+            <svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg>
+          </button>
+          <button type="button" data-command="play" class="play">
+            <svg viewBox="0 0 24 24"><path d="M6 4l15 8-15 8z"/></svg>Play
+          </button>
+          <button type="button" data-command="stop">
+            <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg>Stop
+          </button>
+          <button type="button" data-command="next" aria-label="Next track">
+            <svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg>
+          </button>
+        </div>
+
+        <div class="volume">
+          <label for="volume">Disc volume</label>
+          <input id="volume" type="range" min="0" max="100" step="1" value="60">
+          <output id="volume-value" for="volume">60%</output>
+        </div>
+
+        <p id="keys" class="note"></p>
+        <button id="clear" class="text" type="button" hidden>Clear the disc drawing</button>
+      </div>
+
+      <footer class="note">
+        Unofficial, not made by teenage engineering.
+        <a href="https://github.com/KolibreKrit/bc1-player">Source and help</a>
+      </footer>
+    </div>
+  </main>
+</body>
+</html>
