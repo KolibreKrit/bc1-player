@@ -588,16 +588,16 @@ function message() {
   if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close any app that is recording from it, then unplug the BC-1 and plug it back in.'];
   // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
   if (!stream && output && ON_WINDOWS) return ['The BC-1’s sound is disabled in Windows', 'Press Windows+R and run mmsys.cpl. On the Recording tab, right-click the list and tick Show Disabled Devices. Then right-click CD Player (BC-1) and choose Enable. The page connects by itself.'];
-  if (!stream && output) return ['Can’t find the BC-1’s sound', 'The buttons work, but the computer isn’t offering the sound. Unplug the BC-1 and plug it back in.'];
+  if (!stream && output) return ['Can’t find the BC-1’s sound', 'Unplug the BC-1 and plug it back in.'];
   if (!stream) return ['Waiting for the BC-1', 'Plug it in, or switch your KVM to this computer. It connects by itself.'];
   if (speakerBlocked || audio.context.state !== 'running') return ['Click the page to turn on sound', ''];
-  if (play === 'starting') return ['Starting the disc', 'This takes about ten seconds.'];
+  if (play === 'starting') return ['Starting the disc', ''];
   if (play === 'no-sound') return ['No sound from the disc', 'Check that the BC-1 is on and has a disc in it, then press Play again.'];
   const track = currentTrack();
   const from = track && (track.artist === album.artist ? `${album.artist}, ${album.title}` : `${track.artist}, ${album.title}`);
   if (play === 'playing') return track ? [track.title, from] : ['Playing', ''];
-  if (play === 'paused') return ['Paused', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on.'];
-  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or put in another disc.'];
+  if (play === 'paused') return ['Paused', track ? track.title : ''];
+  if (trace.levels.length) return ['Stopped', ''];
   return ['Ready', 'Put in a disc and press Play.'];
 }
 
@@ -640,7 +640,7 @@ function render() {
       else button.removeAttribute('aria-current');
     });
     setText(ui.pick, picking ? 'Cancel' : 'Pick the playing track');
-    let note = 'Click a track to play it.';
+    let note = '';
     if (picking) note = 'Click the track that’s playing now.';
     else if (!sure) note = 'This may be the wrong track, because the disc skipped or was unplugged.';
     setText(ui.trackNote, note);
