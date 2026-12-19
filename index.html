@@ -6,7 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://coverartarchive.org https://archive.org https://*.archive.org; media-src blob:; manifest-src 'self'; connect-src https://musicbrainz.org; base-uri 'none'; form-action 'none'">
   <title>BC-1 player</title>
   <meta name="description" content="Play the CD in a teenage engineering EP/BC-1 through your computer.">
-  <meta name="theme-color" content="#dadad6">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dadad6">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1d">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- Raise v when these change, so a browser never mixes old and new files. -->
@@ -28,7 +29,7 @@
       </div>
 
       <div class="readout">
-        <div class="lcd" id="lcd" role="status" aria-live="off">
+        <div class="lcd" id="lcd">
           <span class="lcd-label">track</span>
           <span class="lcd-digits" id="lcd-track">--</span>
           <span class="lcd-label">time</span>
@@ -116,12 +117,12 @@
                 <p id="album-artist"></p>
               </div>
             </div>
-            <ol id="tracks"></ol>
             <p id="track-note" class="note" role="status"></p>
             <div class="album-actions">
               <button type="button" id="pick" class="key key-small">Pick the playing track</button>
               <button type="button" id="change" class="key key-small">Different album</button>
             </div>
+            <ol id="tracks"></ol>
           </div>
         </section>
 

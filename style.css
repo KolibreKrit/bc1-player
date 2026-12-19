@@ -12,15 +12,28 @@
   --plastic: #dadad6;
   --ink: #161616;
   --ink-soft: #4a4a47;
-  --ink-faint: #7b7b77;
+  --ink-faint: #585854;
+  --ink-off: #7b7b77;
   --line: rgb(0 0 0 / 0.16);
   --line-strong: rgb(0 0 0 / 0.34);
   --key: #eeeeeb;
+  --key-hover: #f6f6f3;
   --key-down: #e2e2de;
   --key-edge: #b8b8b2;
   --key-shadow: #a9a9a3;
   --accent: #ff4e12;
+  --accent-hover: #ff5f2a;
   --accent-down: #e94309;
+  --accent-shadow: #b83407;
+  --accent-ink: #161616;
+  --field: #f4f4f1;
+  --field-shadow: rgb(0 0 0 / 0.08);
+  --row-hover: rgb(0 0 0 / 0.05);
+  --current: #161616;
+  --current-hover: #000;
+  --current-ink: #fff;
+  --current-number: #ffa052;
+  --disc-shadow: 0 1px 0 rgb(255 255 255 / 0.6), 0 10px 30px -12px rgb(0 0 0 / 0.45);
   --lcd: #1b1b19;
   --lcd-ink: #ffa052;
   --lcd-dim: rgb(255 160 82 / 0.2);
@@ -91,7 +104,7 @@ main {
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden; /* the trace is a square that turns */
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6), 0 10px 30px -12px rgb(0 0 0 / 0.45);
+  box-shadow: var(--disc-shadow);
 }
 
 .disc > * {
@@ -149,10 +162,10 @@ main {
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.6);
 }
 
-.lcd-label { font-size: 0.6875rem; letter-spacing: 0.08em; opacity: 0.6; }
+.lcd-label { font-size: 0.6875rem; letter-spacing: 0.08em; opacity: 0.75; }
 .lcd-digits { font-size: 1.5rem; line-height: 1; }
 .lcd-digits + .lcd-label { margin-left: 0.6rem; }
-.lcd-total { margin-left: auto; opacity: 0.6; letter-spacing: 0; font-size: 0.8125rem; }
+.lcd-total { margin-left: auto; letter-spacing: 0; font-size: 0.8125rem; }
 .lcd.is-idle .lcd-digits { color: var(--lcd-dim); }
 
 .vu {
@@ -232,21 +245,22 @@ h1.long { font-size: clamp(1.375rem, 2.4vw, 1.75rem); }
   transition: transform 0.05s, box-shadow 0.05s;
 }
 
-.key:hover { background: #f6f6f3; }
+.key:hover { background: var(--key-hover); }
 .key:active { background: var(--key-down); transform: translateY(2px); box-shadow: 0 0 0 var(--key-shadow); }
-.key:disabled { color: var(--ink-faint); background: var(--plastic); box-shadow: none; transform: none; cursor: not-allowed; }
+.key:disabled { color: var(--ink-off); background: var(--plastic); box-shadow: none; transform: none; cursor: not-allowed; }
 .key svg { width: 1rem; height: 1rem; fill: currentColor; }
 
-.key-accent {
+/* The orange key. Setting replaces a cue, so the cue keys turn orange while they would do that. */
+.key-accent, .cues.is-saving .cue {
   border-color: var(--accent-down);
   background: var(--accent);
-  color: #fff;
-  box-shadow: 0 2px 0 #b83407;
+  color: var(--accent-ink);
+  box-shadow: 0 2px 0 var(--accent-shadow);
 }
 
-.key-accent:hover { background: #ff5f2a; }
-.key-accent:active { background: var(--accent-down); box-shadow: 0 0 0 #b83407; }
-.key-accent:disabled { border-color: var(--key-edge); color: var(--ink-faint); background: var(--plastic); }
+.key-accent:hover, .cues.is-saving .cue:hover { background: var(--accent-hover); }
+.key-accent:active, .cues.is-saving .cue:active { background: var(--accent-down); box-shadow: 0 0 0 var(--accent-shadow); }
+.key-accent:disabled { border-color: var(--key-edge); color: var(--ink-off); background: var(--plastic); }
 
 .key-small {
   min-height: 2.1rem;
@@ -332,10 +346,6 @@ input[type="range"]:disabled { cursor: not-allowed; opacity: 0.5; }
 .cues .cue { width: 3rem; padding: 0; font-family: var(--mono); }
 .cues #save-cue { margin-left: 0.5rem; }
 
-/* Setting replaces a cue, so the keys turn orange while they would do that. */
-.cues.is-saving .cue { border-color: var(--accent-down); background: var(--accent); color: #fff; box-shadow: 0 2px 0 #b83407; }
-.cues.is-saving .cue:hover { background: #ff5f2a; }
-
 .note {
   margin: 0;
   color: var(--ink-soft);
@@ -361,10 +371,10 @@ input[type="search"] {
   padding: 0 0.9rem;
   border: 1px solid var(--key-edge);
   border-radius: 0.3rem;
-  background: #f4f4f1;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+  box-shadow: inset 0 1px 2px var(--field-shadow);
 }
 
 input[type="search"]::placeholder { color: var(--ink-faint); opacity: 1; }
@@ -401,12 +411,13 @@ input[type="search"]:focus { outline: 2px solid var(--ink); outline-offset: 1px;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
-#results button:hover, #tracks button:hover { background: rgb(0 0 0 / 0.05); }
-#tracks button:disabled { cursor: default; background: none; }
-#tracks [aria-current] { background: var(--ink); color: #fff; font-weight: 600; }
-#tracks [aria-current]:hover { background: #000; }
-#tracks [aria-current] span:nth-child(n) { color: var(--lcd-ink); }
-#tracks [aria-current] span:nth-child(2) { color: #fff; }
+#results button:hover, #tracks button:enabled:hover { background: var(--row-hover); }
+#tracks button:disabled { cursor: default; }
+/* The playing track keeps its fill when the buttons are off. */
+#tracks button[aria-current] { background: var(--current); color: var(--current-ink); font-weight: 600; }
+#tracks button[aria-current]:enabled:hover { background: var(--current-hover); }
+#tracks button[aria-current] span:nth-child(n) { color: var(--current-number); }
+#tracks button[aria-current] span:nth-child(2) { color: var(--current-ink); }
 
 .album-head { display: flex; align-items: center; gap: 0.9rem; }
 .album-head img { flex: none; border-radius: 0.2rem; object-fit: cover; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
@@ -439,31 +450,33 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.2; overflo
   #arm i, .vu i, .key { transition: none; }
 }
 
-/* After dark: the same panel with the lights off. */
+/* After dark: the same panel with the lights off. Only variables change here, so no rule
+   in this block can outrank a hover, pressed or disabled rule above. */
 
 @media (prefers-color-scheme: dark) {
   :root {
     --plastic: #1f1f1d;
     --ink: #ececea;
     --ink-soft: #b4b4b0;
-    --ink-faint: #85857f;
+    --ink-faint: #93938d;
+    --ink-off: #85857f;
     --line: rgb(255 255 255 / 0.12);
     --line-strong: rgb(255 255 255 / 0.28);
     --key: #343431;
+    --key-hover: #3d3d3a;
     --key-down: #2a2a28;
     --key-edge: #4a4a46;
     --key-shadow: #0d0d0c;
+    --field: #2a2a28;
+    --field-shadow: rgb(0 0 0 / 0.4);
+    --row-hover: rgb(255 255 255 / 0.06);
+    --current: #ececea;
+    --current-hover: #fff;
+    --current-ink: #1f1f1d;
+    --current-number: #9e440a;
+    --disc-shadow: 0 1px 0 rgb(255 255 255 / 0.08), 0 14px 36px -12px rgb(0 0 0 / 0.8);
     --lcd: #0f0f0e;
     --led-off: rgb(255 255 255 / 0.08);
     color-scheme: dark;
   }
-
-  .key:hover { background: #3d3d3a; }
-  .disc { box-shadow: 0 1px 0 rgb(255 255 255 / 0.08), 0 14px 36px -12px rgb(0 0 0 / 0.8); }
-  input[type="search"] { background: #2a2a28; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4); }
-  #results button:hover, #tracks button:hover { background: rgb(255 255 255 / 0.06); }
-  #tracks [aria-current] { background: var(--ink); color: var(--plastic); }
-  #tracks [aria-current]:hover { background: #fff; }
-  #tracks [aria-current] span:nth-child(n) { color: #b8520f; }
-  #tracks [aria-current] span:nth-child(2) { color: var(--plastic); }
 }
