@@ -5,83 +5,113 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://coverartarchive.org https://archive.org https://*.archive.org; media-src blob:; manifest-src 'self'; connect-src https://musicbrainz.org; base-uri 'none'; form-action 'none'">
   <title>BC-1 player</title>
-  <meta name="description" content="Play CDs from an EP/BC-1 through this computer, alongside games and everything else.">
-  <meta name="theme-color" content="#1d2f8e">
+  <meta name="description" content="Play the CD in a teenage engineering EP/BC-1 through your computer.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dadad6">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1d">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- Raise v when these change, so a browser never mixes old and new files. -->
-  <link rel="stylesheet" href="style.css?v=3">
-  <script type="module" src="app.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script type="module" src="app.js?v=4"></script>
 </head>
 <body>
+  <header class="masthead">
+    <span class="wordmark">BC-1 player</span>
+    <a href="https://github.com/KolibreKrit/bc1-player">Help and source</a>
+  </header>
+
   <main>
-    <div class="stage" aria-hidden="true">
-      <div class="disc">
+    <section class="deck" aria-label="Disc">
+      <div class="disc" aria-hidden="true">
         <div class="disc-surface"></div>
         <canvas id="trace"></canvas>
         <div id="arm"><i></i></div>
       </div>
-    </div>
 
-    <div class="panel">
-      <div role="status">
+      <div class="readout">
+        <div class="lcd" id="lcd">
+          <span class="lcd-label">track</span>
+          <span class="lcd-digits" id="lcd-track">--</span>
+          <span class="lcd-label">time</span>
+          <span class="lcd-digits" id="lcd-time">--:--</span>
+          <span class="lcd-label lcd-total" id="lcd-total"></span>
+        </div>
+        <div class="vu" id="vu" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Controls">
+      <div class="status" role="status">
         <h1 id="status">BC-1 player</h1>
         <p id="detail"></p>
       </div>
-      <p id="time" hidden></p>
 
-      <button id="connect" class="connect" type="button" hidden>Connect</button>
+      <button id="connect" class="key key-accent connect" type="button" hidden>Connect the BC-1</button>
 
       <div id="controls" hidden>
-        <div class="transport" role="group" aria-label="Disc controls">
-          <button type="button" id="previous" aria-label="Previous track">
-            <svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg>
-          </button>
-          <button type="button" id="play" class="play">
-            <svg viewBox="0 0 24 24"><path id="play-icon" d="M6 4l15 8-15 8z"/></svg><span id="play-label">Play</span>
-          </button>
-          <button type="button" id="stop">
-            <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg>Stop
-          </button>
-          <button type="button" id="next" aria-label="Next track">
-            <svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg>
-          </button>
+        <div class="row" role="group" aria-label="Transport">
+          <span class="label">transport</span>
+          <div class="transport">
+            <button type="button" id="previous" class="key" aria-label="Previous track">
+              <svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg>
+            </button>
+            <button type="button" id="play" class="key key-accent play">
+              <svg viewBox="0 0 24 24"><path id="play-icon" d="M6 4l15 8-15 8z"/></svg><span id="play-label">Play</span>
+            </button>
+            <button type="button" id="stop" class="key">
+              <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg>Stop
+            </button>
+            <button type="button" id="next" class="key" aria-label="Next track">
+              <svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg>
+            </button>
+          </div>
         </div>
 
-        <div class="dials">
-          <label for="volume">Disc volume</label>
-          <input id="volume" type="range" min="0" max="100" step="1" value="60">
-          <output id="volume-value" for="volume"></output>
-
-          <label for="speed">Speed</label>
-          <input id="speed" type="range" min="0" max="127" step="1" value="64">
-          <output id="speed-value" for="speed"></output>
-          <button type="button" id="speed-reset" class="text">Reset</button>
+        <div class="row">
+          <label class="label" for="volume">disc volume</label>
+          <div class="fader">
+            <input id="volume" type="range" min="0" max="100" step="1" value="60">
+            <output id="volume-value" for="volume"></output>
+          </div>
         </div>
 
-        <div class="cues" role="group" aria-label="Cues">
-          <span>Cues</span>
-          <button type="button" class="cue">1</button>
-          <button type="button" class="cue">2</button>
-          <button type="button" class="cue">3</button>
-          <button type="button" id="save-cue" class="text">Save a cue</button>
+        <div class="row">
+          <label class="label" for="speed">varispeed</label>
+          <div class="fader">
+            <input id="speed" type="range" min="0" max="127" step="1" value="64">
+            <output id="speed-value" for="speed"></output>
+            <button type="button" id="speed-reset" class="key key-small">Reset</button>
+          </div>
         </div>
-        <p id="cue-note" class="note" role="status"></p>
 
-        <section id="tracks-section" aria-label="Tracks">
+        <div class="row" role="group" aria-label="Cues">
+          <span class="label">cues</span>
+          <div class="cues">
+            <button type="button" class="key cue">1</button>
+            <button type="button" class="key cue">2</button>
+            <button type="button" class="key cue">3</button>
+            <button type="button" id="save-cue" class="key key-small">Set a cue</button>
+          </div>
+          <p id="cue-note" class="note" role="status"></p>
+        </div>
+
+        <section class="row row-tracks" id="tracks-section" aria-label="Tracks">
           <form id="search">
-            <label for="query">Show track names</label>
+            <label class="label" for="query">track names</label>
             <div class="field">
-              <input id="query" type="search" placeholder="Album and artist" autocomplete="off" enterkeyhint="search" required>
-              <button type="submit">Search</button>
+              <input id="query" type="search" placeholder="Album, artist" autocomplete="off" enterkeyhint="search" required>
+              <button type="submit" class="key">Search</button>
             </div>
             <p id="search-note" class="note" role="status"></p>
             <ul id="results"></ul>
           </form>
 
           <div id="album" hidden>
+            <span class="label">track names</span>
             <div class="album-head">
-              <img id="cover" alt="" width="72" height="72" hidden>
+              <img id="cover" alt="" width="64" height="64" hidden>
               <div>
                 <h2 id="album-title"></h2>
                 <p id="album-artist"></p>
@@ -89,23 +119,23 @@
             </div>
             <p id="track-note" class="note" role="status"></p>
             <div class="album-actions">
-              <button type="button" id="pick" class="text">Set the playing track</button>
-              <button type="button" id="change" class="text">Change album</button>
+              <button type="button" id="pick" class="key key-small">Pick the playing track</button>
+              <button type="button" id="change" class="key key-small">Different album</button>
             </div>
             <ol id="tracks"></ol>
           </div>
         </section>
 
-        <p id="keys" class="note"></p>
-        <button id="new-disc" class="text" type="button" hidden>New disc</button>
+        <div class="row row-end">
+          <p id="keys" class="note"></p>
+          <button id="new-disc" class="key key-small" type="button" hidden>New disc</button>
+        </div>
       </div>
 
-      <footer class="note">
-        Unofficial, not made by teenage engineering. Track names come from
-        <a href="https://musicbrainz.org/">MusicBrainz</a>.
-        <a href="https://github.com/KolibreKrit/bc1-player">Source and help</a>
+      <footer class="colophon">
+        <p>Unofficial, not made by teenage engineering. Track names come from <a href="https://musicbrainz.org/">MusicBrainz</a> and covers from the <a href="https://coverartarchive.org/">Cover Art Archive</a>.</p>
       </footer>
-    </div>
+    </section>
   </main>
 </body>
 </html>
