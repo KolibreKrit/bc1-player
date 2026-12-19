@@ -29,21 +29,28 @@ body {
 main {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(19rem, 0.85fr);
-  align-items: center;
   gap: clamp(1.5rem, 5vw, 5rem);
   min-height: 100dvh;
   max-width: 82rem;
   margin: 0 auto;
-  padding: clamp(1rem, 4vw, 3.5rem);
+  padding: 0 clamp(1rem, 4vw, 3.5rem);
 }
 
 /* Disc. Proportions follow a real CD: 120 mm across, 15 mm hole, data from 50 to 116 mm. */
+
+/* Stays in view while a long track list scrolls. */
+.stage {
+  position: sticky;
+  top: 0;
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+}
 
 .disc {
   position: relative;
   width: min(100%, 86dvh);
   aspect-ratio: 1;
-  justify-self: center;
   border-radius: 50%;
   overflow: hidden; /* the trace is a square that turns */
 }
@@ -83,6 +90,13 @@ main {
 
 /* Panel */
 
+.panel {
+  align-self: center;
+  min-width: 0;
+  max-width: 28rem;
+  padding: clamp(1rem, 4vw, 3.5rem) 0;
+}
+
 h1 {
   margin: 0;
   font-size: clamp(2.25rem, 4.6vw, 3.75rem);
@@ -90,14 +104,23 @@ h1 {
   line-height: 1.02;
   letter-spacing: -0.025em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
+h1.long { font-size: clamp(1.75rem, 3.2vw, 2.5rem); }
+
 #detail {
-  min-height: 3em;
-  max-width: 26rem;
-  margin: 0.75rem 0 1.5rem;
+  margin: 0.75rem 0 0;
   color: var(--silver);
 }
+
+#time {
+  margin: 0.25rem 0 0;
+  color: var(--silver);
+  font-variant-numeric: tabular-nums;
+}
+
+.connect, #controls { margin-top: 1.5rem; }
 
 button {
   display: inline-flex;
@@ -148,22 +171,31 @@ button.text {
   outline-offset: 3px;
 }
 
-.transport { display: flex; gap: 3px; max-width: 26rem; }
+.transport { display: flex; gap: 3px; }
 .transport button:first-child { border-radius: 1.75rem 0 0 1.75rem; padding-left: 1.4rem; }
 .transport button:last-child { border-radius: 0 1.75rem 1.75rem 0; padding-right: 1.4rem; }
 .transport .play { flex: 1.6; }
-.transport [data-command="stop"] { flex: 1; }
+#stop { flex: 1; }
 
-.volume {
+.dials {
   display: grid;
-  grid-template-columns: auto 1fr 3rem;
+  grid-template-columns: auto 1fr 3.2rem auto;
   align-items: center;
-  gap: 0.9rem;
-  max-width: 26rem;
-  margin: 1.5rem 0;
+  column-gap: 0.9rem;
+  margin: 1.25rem 0 0.75rem;
 }
 
-.volume output { text-align: right; font-variant-numeric: tabular-nums; }
+.dials output { text-align: right; font-variant-numeric: tabular-nums; }
+.dials label { grid-column: 1; }
+
+.cues { display: flex; align-items: center; gap: 0.5rem; }
+.cues > span { margin-right: 0.6rem; }
+.cues .cue { width: 3.25rem; min-height: 2.75rem; padding: 0; border-radius: 0.6rem; }
+.cues #save-cue { margin-left: 0.6rem; }
+
+/* Saving replaces a cue, so the buttons change while they would do that. */
+.cues.is-saving .cue { background: var(--laser); color: var(--dye-deep); }
+.cues.is-saving .cue:hover { background: #ff8460; }
 
 input[type="range"] {
   appearance: none;
@@ -190,27 +222,84 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .note {
-  max-width: 26rem;
   margin: 0;
   color: var(--silver-dim);
   font-size: 0.9375rem;
 }
 
-footer.note { margin-top: 2.5rem; }
+footer.note { margin-top: 2rem; }
+#cue-note:not(:empty) { margin-top: 0.5rem; }
+#keys { margin-top: 1.5rem; }
+
 a { color: var(--silver-bright); text-underline-offset: 0.2em; }
+
+/* Tracks */
+
+#tracks-section { margin-top: 1.75rem; }
+
+.field { display: flex; gap: 3px; margin-top: 0.5rem; }
+
+input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 1.5rem 0 0 1.5rem;
+  background: var(--dye-deep);
+  color: var(--silver-bright);
+  font: inherit;
+}
+
+input[type="search"]::placeholder { color: var(--silver-dim); opacity: 1; }
+.field button { min-height: 3rem; border-radius: 0 1.5rem 1.5rem 0; padding-right: 1.4rem; }
+#search-note:not(:empty) { margin-top: 0.75rem; }
+
+#results, #tracks { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+
+#results button, #tracks button {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.6rem;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+#results button { grid-template-columns: 1fr; gap: 0; justify-content: start; margin: 0 -0.75rem; width: calc(100% + 1.5rem); }
+#results small { color: var(--silver-dim); font-size: 0.9375rem; }
+
+#tracks { margin: 0.5rem -0.75rem 0; }
+#tracks button { grid-template-columns: 1.6rem 1fr auto; gap: 0.6rem; }
+#tracks button span:nth-child(1), #tracks button span:nth-child(3) { color: var(--silver-dim); font-variant-numeric: tabular-nums; }
+#results button:hover, #tracks button:hover { background: var(--dye-deep); }
+#tracks [aria-current] { background: var(--silver-bright); color: var(--dye-deep); font-weight: 600; }
+#tracks [aria-current]:hover { background: #fff; }
+#tracks [aria-current] span:nth-child(n) { color: inherit; }
+
+.album-head { display: flex; align-items: center; gap: 1rem; }
+.album-head img { flex: none; border-radius: 0.3rem; object-fit: cover; }
+.album-head p { margin: 0; color: var(--silver); }
+h2 { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.album-actions { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+#track-note { margin-top: 0.75rem; }
 
 @media (max-width: 46rem) {
   main {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
-    gap: 1.5rem;
+    gap: 0;
   }
-  .disc { width: min(100%, 44dvh); justify-self: start; }
-  #detail { min-height: 0; }
+  .stage { position: static; height: auto; padding-top: 1.5rem; place-items: start; }
+  .disc { width: min(100%, 40dvh); }
+  .panel { align-self: start; padding: 1.5rem 0; }
 }
 
 @media (max-width: 23rem) {
   .transport button { padding: 0 0.7rem; }
+  .cues .cue { width: 2.75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

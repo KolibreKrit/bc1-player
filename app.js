@@ -1,9 +1,17 @@
-// The BC-1 is a USB audio input plus a MIDI input. It never reports anything back,
-// so "playing" here means "sound is arriving", not something the player told us.
+// The BC-1 is a USB audio input plus a MIDI input. It never says what it is doing, so
+// "playing" here means "sound is arriving", and the track is worked out in follow.js.
+
+import { Follower } from './follow.js';
+import { findAlbums, loadAlbum } from './albums.js';
 
 const IS_BC1 = /\bBC-1\b|2367:9d24/i;
-const CONTROL_CHANGE = { previous: 26, play: 23, stop: 24, next: 25 };
-const KEY_NAMES = { previous: 'Previous', play: 'Play', stop: 'Pause', next: 'Next' };
+
+// Control changes on channel 1. Only the first four are in teenage engineering's guide.
+// Play also pauses a disc that is already playing.
+const CONTROL = { play: 23, stop: 24, next: 25, previous: 26, speed: 28, saveCue: [52, 53, 54], playCue: [55, 56, 57] };
+const NORMAL_SPEED = 64;
+const PRESS_SPACING = 30; // ms between skips sent in a row
+const KEY_NAMES = { previous: 'Previous', play: 'Play', pause: 'Pause', stop: 'Stop', next: 'Next' };
 
 const SPIN_UP_LIMIT = 25_000; // discs take about 8 s to start
 const SILENCE_LIMIT = 15_000; // longer than the gap between tracks
@@ -21,10 +29,15 @@ const MUSIC = {
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  status: $('status'), detail: $('detail'), connect: $('connect'), controls: $('controls'),
-  volume: $('volume'), volumeValue: $('volume-value'), keys: $('keys'), clear: $('clear'),
-  trace: $('trace'), arm: $('arm'),
-  commands: [...document.querySelectorAll('[data-command]')],
+  status: $('status'), detail: $('detail'), time: $('time'), connect: $('connect'), controls: $('controls'),
+  previous: $('previous'), play: $('play'), playIcon: $('play-icon'), playLabel: $('play-label'), stop: $('stop'), next: $('next'),
+  volume: $('volume'), volumeValue: $('volume-value'),
+  speed: $('speed'), speedValue: $('speed-value'), speedReset: $('speed-reset'),
+  cues: [...document.querySelectorAll('.cue')], saveCue: $('save-cue'), cueNote: $('cue-note'),
+  search: $('search'), query: $('query'), searchNote: $('search-note'), results: $('results'),
+  album: $('album'), cover: $('cover'), albumTitle: $('album-title'), albumArtist: $('album-artist'),
+  trackNote: $('track-note'), pick: $('pick'), change: $('change'), tracks: $('tracks'),
+  keys: $('keys'), newDisc: $('new-disc'), trace: $('trace'), arm: $('arm'),
 };
 
 let connected = false;  // the person has pressed Connect, or had already granted access
@@ -33,11 +46,18 @@ let midiBlocked = false;
 let midi = null;
 let output = null;
 let stream = null;
-let play = 'idle';      // 'idle' | 'starting' | 'playing' | 'no-sound'
+let play = 'idle';      // 'idle' | 'starting' | 'playing' | 'paused' | 'no-sound'
 let askedAt = 0;
 let soundAt = 0;
 let ignoreSoundUntil = 0;
 let lastKey = null;
+let awaySince = 0;      // when a playing BC-1 was unplugged, to catch up when it returns
+
+let album = null;
+let follower = null;
+let picking = false;    // the next click in the track list says which track is playing
+let saving = false;     // the next click on a cue replaces it
+let cueNote = '';
 
 // The disc plays through a media element rather than Web Audio, because the BC-1 and the
 // computer's output run on separate clocks. The element corrects for the drift; Web Audio
@@ -78,6 +98,7 @@ function closeStream() {
   speaker.srcObject = null;
   stream?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
   stream = null;
+  if (play === 'playing') awaySince = performance.now();
   play = 'idle';
 }
 
@@ -174,24 +195,112 @@ async function connect() {
 
 // Controls
 
-function send(command) {
-  if (!output) return;
+function send(control, value = 127, at = 0) {
+  if (!output) return false;
   try {
-    output.send([0xb0, CONTROL_CHANGE[command], 127]);
+    output.send([0xb0, control, value], at);
+    return true;
   } catch {
     refresh();
-    return;
+    return false;
   }
-  const now = performance.now();
-  if (command === 'play' && play !== 'playing') {
-    play = 'starting';
-    askedAt = now;
-  } else if (command === 'stop') {
-    play = 'idle';
-    ignoreSoundUntil = now + STOP_TAIL;
-  }
+}
+
+const isActive = () => play === 'playing' || play === 'starting';
+
+function changed() {
   updateMediaSession();
   render();
+}
+
+function startDisc() {
+  if (isActive() || !send(CONTROL.play)) return;
+  play = play === 'paused' ? 'playing' : 'starting';
+  askedAt = soundAt = performance.now();
+  changed();
+}
+
+function pauseDisc() {
+  const now = performance.now();
+  // Play only pauses while the disc is turning. With no sound to go by, Stop is the safe choice.
+  if (play !== 'playing' || now - soundAt > 3000) { stopDisc(); return; }
+  if (!send(CONTROL.play)) return;
+  play = 'paused';
+  ignoreSoundUntil = now + 500;
+  changed();
+}
+
+function stopDisc() {
+  if (!send(CONTROL.stop)) return;
+  play = 'idle';
+  ignoreSoundUntil = performance.now() + STOP_TAIL;
+  changed();
+}
+
+function skip(direction) {
+  if (!send(CONTROL[direction])) return;
+  follower?.[direction]();
+  changed();
+}
+
+// Going back never passes track 1, so counting from there always lands on the right track.
+function playTrack(index) {
+  if (!output) return;
+  const wasPlaying = play === 'playing';
+  if (!wasPlaying && !send(CONTROL.stop)) return;
+  const presses = [...Array(album.tracks.length + 5).fill(CONTROL.previous), ...Array(index).fill(CONTROL.next)];
+  let at = performance.now() + (wasPlaying ? 0 : 200);
+  for (const press of presses) { send(press, 127, at); at += PRESS_SPACING; }
+  if (!wasPlaying) {
+    send(CONTROL.play, 127, at + 200);
+    play = 'starting';
+    askedAt = performance.now();
+  }
+  follower.begin(index, wasPlaying ? (at - performance.now()) / 1000 : 0);
+  changed();
+}
+
+const COMMANDS = {
+  toggle: () => (isActive() ? pauseDisc() : startDisc()),
+  play: startDisc,
+  pause: pauseDisc,
+  stop: stopDisc,
+  next: () => skip('next'),
+  previous: () => skip('previous'),
+};
+
+// The BC-1 rounds its speed to whole percents, away from 100.
+function speedPercent() {
+  const value = Number(ui.speed.value);
+  return value < NORMAL_SPEED ? Math.floor(50 + (50 * value) / 64) : Math.ceil(100 + (50 * (value - 64)) / 63);
+}
+
+function setSpeed(value) {
+  ui.speed.value = value;
+  const percent = speedPercent();
+  ui.speed.style.setProperty('--fill', `${(value / 127) * 100}%`);
+  ui.speed.setAttribute('aria-valuetext', `${percent}%`);
+  ui.speedValue.textContent = `${percent}%`;
+}
+
+function useCue(i) {
+  const name = `cue ${i + 1}`;
+  if (saving) {
+    if (!send(CONTROL.saveCue[i])) return;
+    saving = false;
+    cueNote = `Saved ${name}.`;
+    if (album) {
+      album.cues[i] = follower.index === null || follower.at === null ? null : { index: follower.index, at: follower.at };
+      rememberAlbum();
+    }
+  } else {
+    if (!send(CONTROL.playCue[i])) return;
+    cueNote = '';
+    const spot = album?.cues[i];
+    if (spot) follower.set(spot.index, spot.at);
+    else if (album) { follower.lost(); picking = true; }
+  }
+  changed();
 }
 
 // Media keys. Chrome only hands them to a page that is playing a media file of at least
@@ -214,27 +323,127 @@ function inaudibleLoop() {
 }
 
 function updateMediaSession() {
-  const active = play === 'starting' || play === 'playing';
-  if (active) keeper.play().catch(() => {});
+  if (isActive()) keeper.play().catch(() => {});
   else keeper.pause();
-  navigator.mediaSession.playbackState = active ? 'playing' : 'paused';
+  navigator.mediaSession.playbackState = isActive() ? 'playing' : 'paused';
+  updateMetadata();
+}
+
+let shown = '';
+
+function updateMetadata() {
+  const track = currentTrack();
+  const details = track
+    ? { title: track.title, artist: track.artist, album: album.title, artwork: album.cover ? [{ src: album.cover, type: 'image/jpeg' }] : [] }
+    : { title: album?.title ?? 'CD', artist: album?.artist ?? 'BC-1' };
+  const key = JSON.stringify(details);
+  if (key === shown) return;
+  shown = key;
+  navigator.mediaSession.metadata = new MediaMetadata(details);
 }
 
 function setUpMediaKeys() {
-  navigator.mediaSession.metadata = new MediaMetadata({ title: 'CD', artist: 'BC-1' });
-  const actions = { previoustrack: 'previous', play: 'play', pause: 'stop', stop: 'stop', nexttrack: 'next' };
+  const actions = { previoustrack: 'previous', play: 'play', pause: 'pause', stop: 'stop', nexttrack: 'next' };
   for (const [action, command] of Object.entries(actions)) {
     navigator.mediaSession.setActionHandler(action, () => {
       lastKey = command;
-      send(command);
+      COMMANDS[command]();
       render();
     });
   }
 }
 
+// Album
+
+const currentTrack = () => (follower && follower.index !== null ? album.tracks[follower.index] : null);
+
+function rememberAlbum() {
+  try {
+    if (album) localStorage.setItem('album', JSON.stringify(album));
+    else localStorage.removeItem('album');
+  } catch { /* private window */ }
+}
+
+function setAlbum(next) {
+  album = next && { cues: [null, null, null], ...next };
+  follower = album && new Follower(album.tracks.map((track) => track.seconds));
+  picking = Boolean(album) && play === 'playing';
+  rememberAlbum();
+
+  ui.search.hidden = Boolean(album);
+  ui.album.hidden = !album;
+  ui.results.replaceChildren();
+  ui.searchNote.textContent = '';
+  ui.cover.hidden = !album?.cover;
+  if (album?.cover) ui.cover.src = album.cover;
+  else ui.cover.removeAttribute('src');
+  ui.albumTitle.textContent = album?.title ?? '';
+  ui.albumArtist.textContent = album?.artist ?? '';
+  ui.tracks.replaceChildren(...(album?.tracks ?? []).map((track, i) => {
+    const button = makeButton([i + 1, track.title, track.seconds ? clock(track.seconds) : ''], 'span', () => {
+      if (picking) {
+        picking = false;
+        follower.set(i);
+        changed();
+      } else {
+        playTrack(i);
+      }
+    });
+    const item = document.createElement('li');
+    item.append(button);
+    return item;
+  }));
+  changed();
+}
+
+function makeButton(texts, tag, onclick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.append(...texts.map((text) => Object.assign(document.createElement(tag), { textContent: text })));
+  button.onclick = onclick;
+  return button;
+}
+
+let searching = null;
+
+async function lookUp(note, work) {
+  searching?.abort();
+  const { signal } = (searching = new AbortController());
+  ui.searchNote.textContent = note;
+  try {
+    return await work(signal);
+  } catch {
+    if (!signal.aborted) ui.searchNote.textContent = 'Couldn’t reach MusicBrainz, or it’s busy. Try again in a moment.';
+    return null;
+  }
+}
+
+async function search(event) {
+  event.preventDefault();
+  const text = ui.query.value.trim();
+  if (!text) return;
+  ui.results.replaceChildren();
+  const discs = await lookUp('Searching…', (signal) => findAlbums(text, signal));
+  if (!discs) return;
+  ui.searchNote.textContent = discs.length
+    ? 'Pick the one with the same number of tracks as your disc.'
+    : 'No CDs found. Try the album’s title and the artist.';
+  ui.results.replaceChildren(...discs.map((disc) => {
+    const facts = [disc.artist, disc.year, disc.discs > 1 && `disc ${disc.disc}`, `${disc.count} tracks`].filter(Boolean).join(', ');
+    const button = makeButton([disc.title], 'span', async () => {
+      const found = await lookUp('Getting the track list…', (signal) => loadAlbum(disc, signal));
+      if (found) setAlbum(found);
+    });
+    button.append(Object.assign(document.createElement('small'), { textContent: facts }));
+    const item = document.createElement('li');
+    item.append(button);
+    return item;
+  }));
+}
+
 // Disc trace. One turn is a minute, so a full 80-minute disc fills the data area.
 
-const SLOT = 250; // ms
+const SLOT = 250; // ms of music for each step of the trace
 const TURNS = 80;
 const SLOTS_PER_TURN = 60_000 / SLOT;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -301,21 +510,36 @@ const trace = {
 
 // Watching the sound
 
+let tickedAt = performance.now();
+
 function tick() {
   const now = performance.now();
+  const seconds = (now - tickedAt) / 1000;
+  tickedAt = now;
   const rms = level();
   const before = play;
+  const trackBefore = follower?.index;
   if (rms > SILENT && now > ignoreSoundUntil) {
     soundAt = now;
     play = 'playing';
+    if (awaySince) {
+      if (follower) { follower.advance(((now - awaySince) / 1000) * (speedPercent() / 100)); follower.sure = false; }
+      awaySince = 0;
+    }
   } else if (play === 'starting' && now - askedAt > SPIN_UP_LIMIT) {
     play = 'no-sound';
   } else if (play === 'playing' && now - soundAt > SILENCE_LIMIT) {
     play = 'idle';
+    if (follower && follower.index === follower.last) follower.lost(); // the disc has ended
   }
-  if (play === 'playing') trace.add(rms, now);
-  else trace.pause();
-  if (play !== before) updateMediaSession();
+  if (play === 'playing') {
+    trace.add(rms, now);
+    follower?.tick(seconds, rms, speedPercent() / 100);
+    if (follower && follower.index === null && before !== 'playing') picking = true;
+  } else {
+    trace.pause();
+  }
+  if (play !== before || follower?.index !== trackBefore) updateMediaSession();
   if (play !== before || play === 'playing') render();
 }
 
@@ -326,9 +550,17 @@ function animate(now) {
 
 // What the page says
 
-function elapsed() {
-  const seconds = Math.floor((trace.levels.length * SLOT) / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+function clock(seconds) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function timeText() {
+  if (play !== 'playing' && play !== 'paused') return '';
+  const track = currentTrack();
+  if (!track) return `${clock((trace.levels.length * SLOT) / 1000)} played`;
+  if (follower.at === null) return '';
+  return track.seconds ? `${clock(follower.at)} of ${clock(track.seconds)}` : clock(follower.at);
 }
 
 function message() {
@@ -340,8 +572,11 @@ function message() {
   if (speakerBlocked || audio.context.state !== 'running') return ['Click to turn on sound', 'Your browser waits for a click on the page before it plays anything.'];
   if (play === 'starting') return ['Starting the disc', 'This takes about 10 seconds.'];
   if (play === 'no-sound') return ['No sound from the disc', 'Check that the BC-1 is on and has a disc in it, then press Play again.'];
-  if (play === 'playing') return ['Playing', `${elapsed()} played. One turn of the disc is a minute.`];
-  if (trace.levels.length) return ['Stopped', 'Press Play to carry on, or put in another disc.'];
+  const track = currentTrack();
+  const from = track && (track.artist === album.artist ? `${album.artist}, ${album.title}` : `${track.artist}, ${album.title}`);
+  if (play === 'playing') return track ? [track.title, from] : ['Playing', 'One turn of the disc is a minute.'];
+  if (play === 'paused') return ['Paused', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on.'];
+  if (trace.levels.length) return ['Stopped', track ? `Press Play to carry on with ${track.title}.` : 'Press Play to carry on, or put in another disc.'];
   return ['Ready', 'Put in a disc and press Play.'];
 }
 
@@ -351,13 +586,42 @@ function setText(element, text) {
 
 function render() {
   const [status, detail] = message();
+  const time = timeText();
   setText(ui.status, status);
+  ui.status.classList.toggle('long', status.length > 22);
   setText(ui.detail, detail);
+  setText(ui.time, time);
+  ui.time.hidden = !time;
   ui.connect.hidden = !supported || connected;
   ui.controls.hidden = !supported || !connected;
-  for (const button of ui.commands) button.disabled = !output;
-  ui.clear.hidden = play !== 'idle' || !trace.levels.length;
   document.body.classList.toggle('is-playing', play === 'playing');
+
+  setText(ui.playLabel, isActive() ? 'Pause' : 'Play');
+  ui.playIcon.setAttribute('d', isActive() ? 'M5 4h5v16H5zM14 4h5v16h-5z' : 'M6 4l15 8-15 8z');
+  for (const control of [ui.previous, ui.play, ui.stop, ui.next, ui.speed, ui.speedReset, ...ui.cues]) control.disabled = !output;
+
+  if (play !== 'playing' || !output) saving = false;
+  ui.saveCue.disabled = play !== 'playing' || !output;
+  setText(ui.saveCue, saving ? 'Cancel' : 'Save a cue');
+  ui.saveCue.parentElement.classList.toggle('is-saving', saving);
+  ui.cues.forEach((button, i) => button.setAttribute('aria-label', saving ? `Save as cue ${i + 1}` : `Play cue ${i + 1}`));
+  setText(ui.cueNote, saving ? 'Pick 1, 2 or 3. It replaces the cue saved there.' : cueNote);
+
+  if (album) {
+    const { index, sure } = follower;
+    [...ui.tracks.children].forEach((item, i) => {
+      const button = item.firstElementChild;
+      button.disabled = !output && !picking;
+      if (i === index) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    });
+    setText(ui.pick, picking ? 'Cancel' : 'Set the playing track');
+    let note = 'Click a track to play it.';
+    if (picking) note = 'Click the track that’s playing now.';
+    else if (!sure) note = 'This may be the wrong track, because the disc skipped or was unplugged.';
+    setText(ui.trackNote, note);
+  }
+  ui.newDisc.hidden = play !== 'idle' || !(trace.levels.length || album);
 
   let keys = lastKey
     ? `Media keys work. The last one was ${KEY_NAMES[lastKey]}.`
@@ -384,8 +648,28 @@ ui.volume.addEventListener('input', () => {
 });
 
 ui.connect.addEventListener('click', connect);
-ui.clear.addEventListener('click', () => { trace.clear(); render(); ui.commands[1].focus(); });
-for (const button of ui.commands) button.addEventListener('click', () => send(button.dataset.command));
+ui.play.addEventListener('click', COMMANDS.toggle);
+ui.stop.addEventListener('click', COMMANDS.stop);
+ui.next.addEventListener('click', COMMANDS.next);
+ui.previous.addEventListener('click', COMMANDS.previous);
+
+ui.speed.addEventListener('input', () => { setSpeed(ui.speed.value); send(CONTROL.speed, Number(ui.speed.value)); });
+ui.speedReset.addEventListener('click', () => { setSpeed(NORMAL_SPEED); send(CONTROL.speed, NORMAL_SPEED); });
+
+ui.cues.forEach((button, i) => button.addEventListener('click', () => useCue(i)));
+ui.saveCue.addEventListener('click', () => { saving = !saving; cueNote = ''; render(); });
+
+ui.search.addEventListener('submit', search);
+ui.pick.addEventListener('click', () => { picking = !picking; render(); });
+ui.change.addEventListener('click', () => { setAlbum(null); ui.query.focus(); });
+ui.cover.addEventListener('error', () => { ui.cover.hidden = true; });
+ui.newDisc.addEventListener('click', () => {
+  trace.clear();
+  cueNote = '';
+  setAlbum(null);
+  ui.play.focus();
+});
+
 for (const type of ['pointerdown', 'keydown']) {
   addEventListener(type, () => {
     if (!audio || (!speakerBlocked && audio.context.state === 'running')) return;
@@ -396,13 +680,15 @@ for (const type of ['pointerdown', 'keydown']) {
 let saved = null;
 try { saved = localStorage.getItem('volume'); } catch { /* private window */ }
 setVolume(saved ?? 60);
+setSpeed(NORMAL_SPEED);
 
 new ResizeObserver(() => trace.redraw()).observe(ui.trace);
 render();
 
 if (supported) {
   setUpMediaKeys();
-  setInterval(tick, SLOT);
+  try { setAlbum(JSON.parse(localStorage.getItem('album'))); } catch { /* none saved */ }
+  setInterval(tick, 100);
   requestAnimationFrame(animate);
   const granted = await Promise.all(['microphone', 'midi'].map((name) =>
     navigator.permissions.query({ name }).then((p) => p.state === 'granted', () => false)));

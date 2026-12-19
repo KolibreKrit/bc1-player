@@ -20,15 +20,35 @@ With a KVM, open the page on both computers. Whichever one has the BC-1 connects
 Your keyboard's media keys control the disc too. The page shows the last one it received, so you
 can check that they reach it while a game is in front.
 
+## Track names
+
+Search for the album and pick the entry with the same number of tracks as your disc. If a disc is
+already playing, click the track you hear. After that you can click any track to play it.
+
+The BC-1 never says which track it is on, so the page works it out from the track lengths, the
+skips you make on the page, and the silence between tracks. It can be wrong after you use the
+buttons on the BC-1, shuffle, or turn its varispeed knob. Use "Set the playing track" to correct
+it, or click a track to start from there.
+
+When you change the disc, press Stop and then "New disc".
+
+## Speed and cues
+
+- The speed slider does the same as the varispeed knob, from 50% to 150%. The page can't read the
+  knob, so if the two disagree, press Reset.
+- The three cues are the ones on the BC-1. Press a number to jump there. "Save a cue" replaces
+  the cue in the slot you pick, and the page can't tell whether that slot is in use. To remove a
+  cue, hold its lit button on the BC-1.
+
 ## Good to know
 
-- The BC-1 never reports what it is doing. The page can't show the track number or the disc's
-  name, and "Playing" means that sound is arriving.
+- "Playing" means that sound is arriving.
 - The trace on the disc is the loudness of what you've heard. One turn is a minute, and it grows
   outwards like the data on a real CD.
 - To learn device names, the browser briefly opens your default microphone the first time you
   connect. It is closed straight away.
-- There is no server. The audio goes from the BC-1 to your speakers and is not recorded or sent.
+- The audio goes from the BC-1 to your speakers and is not recorded or sent. Album searches go to
+  MusicBrainz, and covers come from the Cover Art Archive. Nothing else leaves the page.
 - Safari can't run it, because it has no MIDI support.
 
 ## If something is wrong
@@ -39,16 +59,30 @@ can check that they reach it while a game is in front.
 | Microphone access is blocked | Allow the microphone in the site settings next to the address, then reload. |
 | Another app is using the BC-1 | Close anything recording from it. On Windows, also turn off exclusive mode in its recording properties. |
 | Buttons are off | Allow MIDI devices in the site settings, and close other music apps. |
+| The music is too fast or slow | Press Reset next to the speed slider. |
 
 ## How it works
 
 Plain HTML, CSS and JavaScript with no build step. The sound is a USB audio input opened with
 echo cancellation, noise suppression and auto gain turned off. The buttons send MIDI control
-changes on channel 1: 23 play, 24 stop, 25 next, 26 previous.
+changes on channel 1. Only the first four are in the BC-1's guide. The rest were found by testing
+one with OS 2.0.0, so an update could change them.
 
-To run it locally, serve the folder and open the `localhost` address it prints:
+| Control change | Does |
+| --- | --- |
+| 23 | Play, or pause if the disc is playing |
+| 24 | Stop, keeping the position |
+| 25, 26 | Next, previous |
+| 27 | Speed: 64 is normal, 127 is double, about 16 is still, lower plays backwards (not used here) |
+| 28 | Varispeed: 0 is 50%, 64 is 100%, 127 is 150% |
+| 52, 53, 54 | Save cue 1, 2, 3 |
+| 55, 56, 57 | Jump to cue 1, 2, 3 |
+
+To run it locally, serve the folder and open it on `localhost`:
 
     python3 -m http.server
+
+To test the track following: `node --test`
 
 Unofficial, and not made by teenage engineering. The font is
 [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk), under the
