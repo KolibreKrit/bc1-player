@@ -14,24 +14,25 @@ It needs Chrome or Edge on a computer.
    counts as both.
 3. Put in a disc and press Play.
 
-The disc plays through your normal output, mixed with everything else. The disc volume slider
-only changes the disc. Leave the page open while you play; it can sit in the background.
+The disc plays through your normal output, mixed with everything else. The Volume slider only
+changes the disc. Leave the page open while you play; it can sit in the background.
 
 Your keyboard's media keys control the disc too.
 
 ## Track names
 
-Search for the album and pick the entry with the same number of tracks as your disc. If a disc is
-already playing, click the track you hear. After that you can click any track to play it.
+Type the album or artist, press **Find track names** and choose the album with as many tracks as
+your disc. If a disc is already playing, choose the track you hear. After that you can click any
+track to play it.
 
-When you change the disc, press Stop and then **New disc**.
+When you change the disc, press Stop and then **Change disc**.
 
-## Varispeed and cues
+## Speed and cues
 
-- The varispeed slider does the same as the knob on the BC-1, from 50% to 150%.
-- The three cues are the ones on the BC-1. Press a number to jump to that cue. **Set a cue** saves
-  the current spot under the number you pick and replaces the cue that was there. To remove a
-  cue, hold its lit button on the BC-1.
+- The Speed slider does the same as the varispeed knob on the BC-1, from 50% to 150%.
+- The three cues are the ones on the BC-1. Press one to jump to it. **Save cue** saves the current
+  spot to the cue you choose and replaces the one that was there. To remove a cue, hold its lit
+  button on the BC-1.
 
 ## Privacy
 
@@ -42,16 +43,16 @@ searches go to MusicBrainz, and covers come from the Cover Art Archive.
 
 | Problem | Try |
 | --- | --- |
-| Waiting for the BC-1 | Check that the BC-1 is on, then try another cable or USB port. |
-| This browser can't run the BC-1 | Open the page in Chrome or Edge on a computer. |
+| The page keeps asking you to plug in the BC-1 | Check that the BC-1 is on, then try another cable or USB port. |
+| This browser can't play the BC-1 | Open the page in Chrome or Edge on a computer. |
 | Microphone access is blocked | Allow the microphone in the site settings next to the address, then reload. |
 | The BC-1's sound is disabled in Windows | Follow [Turn on the sound in Windows](#turn-on-the-sound-in-windows). |
 | Can't find the BC-1's sound | Unplug the BC-1 and plug it back in, then check that the computer lists it as a sound input. |
 | Another app is using the BC-1 | Close anything recording from it. On Windows, also turn off exclusive mode in its recording properties. |
-| The buttons are off | Allow MIDI devices in the site settings, and close other music apps. |
-| The wrong track is highlighted | The BC-1 doesn't report its track, so the page keeps count itself. It can lose count after you use the buttons on the BC-1, shuffle, or turn its varispeed knob. Press **Pick the playing track** and click the right one. |
-| The music is too fast or slow | The page can't read the varispeed knob on the BC-1. Press Reset next to the varispeed slider. |
-| Media keys do nothing | Press one and look at the bottom of the panel, which shows the last media key the page received. If nothing appears, another app or browser tab is receiving them. |
+| The buttons are off | Allow MIDI devices in the site settings and close other music apps, then reload. |
+| The wrong track is highlighted | The BC-1 doesn't report its track, so the page keeps count itself. It can lose count after you use the buttons on the BC-1, shuffle, or turn its varispeed knob. Press **Choose the playing track** and click the right one. |
+| The music is too fast or slow | The page can't read the varispeed knob on the BC-1. Press **Reset speed**. |
+| Media keys do nothing | Another app or browser tab is receiving them. Pause or close it, then press Play on the page. |
 | Another microphone shows as in use for a moment | The first time you connect, the browser opens your default microphone to read the device names, then closes it straight away. |
 
 ### Turn on the sound in Windows
