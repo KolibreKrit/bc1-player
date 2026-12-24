@@ -11,8 +11,8 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- Raise v when these change, so a browser never mixes old and new files. -->
-  <link rel="stylesheet" href="style.css?v=6">
-  <script type="module" src="app.js?v=6"></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script type="module" src="app.js?v=7"></script>
 </head>
 <body>
   <header class="masthead">
@@ -40,7 +40,10 @@
           </ol>
           <p id="detail"></p>
         </div>
-        <p id="time"></p>
+        <div class="timer">
+          <p id="time"></p>
+          <p id="paused" role="status"></p>
+        </div>
       </div>
       <button id="connect" class="key key-accent" type="button" hidden>Connect the BC-1</button>
     </div>
@@ -78,7 +81,7 @@
           <button type="button" class="key cue">Cue 1</button>
           <button type="button" class="key cue">Cue 2</button>
           <button type="button" class="key cue">Cue 3</button>
-          <button type="button" id="save-cue" class="key" title="Save this spot on the disc">Save cue</button>
+          <button type="button" id="save-cue" class="key">Save cue</button>
         </div>
         <p id="cue-note" class="note" role="status"></p>
       </div>
@@ -98,7 +101,7 @@
         <div class="album-head">
           <span class="case"><img id="cover" alt="" width="56" height="56" hidden></span>
           <div>
-            <h2 id="album-title"></h2>
+            <h2 id="album-title" tabindex="-1"></h2>
             <p id="album-artist"></p>
           </div>
           <button type="button" id="change" class="key key-small">Change album</button>
