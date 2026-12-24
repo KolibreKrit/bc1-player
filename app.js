@@ -378,7 +378,7 @@ function setAlbum(next) {
   ui.albumTitle.textContent = album?.title ?? '';
   ui.albumArtist.textContent = album?.artist ?? '';
   ui.tracks.replaceChildren(...(album?.tracks ?? []).map((track, i) => {
-    return makeRow([make('span', i + 1), make('span', track.title)], () => {
+    return makeRow([make('span', i + 1), make('span', track.title), make('span', track.seconds ? clock(track.seconds) : '')], () => {
       if (picking) {
         picking = false;
         follower.set(i);
@@ -574,11 +574,13 @@ function clock(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-// Time into the track and its length, while both the disc and the track are known.
-function trackTime() {
+// Time into the track and its length. Without a known track, how long the disc has played.
+function timer() {
+  if (play !== 'playing' && play !== 'paused') return '';
   const track = currentTrack();
-  if (!track || follower.at === null || (play !== 'playing' && play !== 'paused')) return '';
-  return track.seconds ? `${clock(follower.at)} of ${clock(track.seconds)}` : clock(follower.at);
+  if (!track) return `${clock((trace.levels.length * SLOT) / 1000)} played`;
+  const at = follower.at === null ? '--:--' : clock(follower.at);
+  return track.seconds ? `${at} of ${clock(track.seconds)}` : at;
 }
 
 const ALLOW_BOTH = 'Allow the microphone and MIDI devices when your browser asks. The BC-1 uses both.';
@@ -614,7 +616,7 @@ function render() {
   setText(ui.status, status);
   ui.status.title = status === currentTrack()?.title ? status : ''; // long titles are cut off after two lines
   setText(ui.detail, detail);
-  setText(ui.time, trackTime());
+  setText(ui.time, timer());
   ui.steps.hidden = !soundDisabled();
   ui.connect.hidden = !supported || connected;
   ui.controls.hidden = !stream || connecting;
