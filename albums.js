@@ -28,7 +28,6 @@ export function toDiscs(releases) {
     discs: release.media.length,
     title: release.title,
     artist: credit(release['artist-credit']),
-    year: release.date?.slice(0, 4) ?? '',
     count: medium['track-count'],
     cd: isCd(medium),
   })));
@@ -44,7 +43,7 @@ export function toDiscs(releases) {
 
 export async function findAlbums(text, signal) {
   const query = new URLSearchParams({ query: text, dismax: 'true', limit: '50', fmt: 'json' });
-  return toDiscs((await ask(`${API}?${query}`, signal)).releases ?? []).slice(0, 8);
+  return toDiscs((await ask(`${API}?${query}`, signal)).releases ?? []);
 }
 
 export async function loadAlbum({ id, disc }, signal) {
