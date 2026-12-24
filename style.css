@@ -5,32 +5,39 @@
   font-display: swap;
 }
 
-/* The page borrows the look of the player: grey plastic, plain keys and one orange key.
-   Orange marks the main action and the spot being played, and nothing else. */
+/* The page is the player's faceplate: grey plastic, raised keys, a dark display and a bare disc
+   on a metal spindle. One light shines from above, so raised parts are bright along the top and
+   cast a shadow down, and sunken parts are the other way round. Things that can be pressed or
+   dragged are raised. Orange marks the main action and what is playing, and nothing else. */
 
 :root {
-  --plastic: #dadad6;
+  --plastic: #d6d6d2;
+  --plastic-lit: #e6e6e2;
   --ink: #161616;
   --ink-soft: #4a4a47;
-  --ink-off: #7b7b77;
-  --track: rgb(0 0 0 / 0.26);
-  --key: #eeeeeb;
-  --key-hover: #f6f6f3;
-  --key-down: #e2e2de;
-  --key-off: rgb(0 0 0 / 0.05);
-  --key-shadow: #a9a9a3;
-  --accent: #ff4e12;
-  --accent-hover: #ff5f2a;
-  --accent-down: #e94309;
-  --accent-shadow: #b83407;
+  --ink-off: #6f6f6b;
+  --key: #dededa;
+  --key-lit: #fafaf8;
+  --key-side: #a3a39d;
+  --key-gloss: #fff;
+  --key-off: #cfcfca;
+  --accent: #f9440a;
+  --accent-lit: #ff6a35;
+  --accent-side: #a83006;
+  --accent-gloss: #ffa684;
   --accent-ink: #161616;
-  --field: #f4f4f1;
-  --field-edge: #7f7f7a;
+  --cast: rgb(0 0 0 / 0.3);
+  --well: #bcbcb7;
+  --well-shade: rgb(0 0 0 / 0.35);
+  --lip: rgb(255 255 255 / 0.8);
+  --field: #f1f1ee;
   --row-hover: rgb(0 0 0 / 0.07);
-  --current-hover: #000;
-  --disc: #f3f3f0;
-  --disc-hub: #c4c4bf;
-  --disc-ring: #9c9c97;
+  --screen: #171211;
+  --screen-lit: #2b2321;
+  --screen-ink: #f3efec;
+  --screen-soft: #b9b1ad;
+  --digits: #ff6d3f;
+  --disc-light: 1;
   color-scheme: light;
 }
 
@@ -38,7 +45,7 @@
 
 [hidden] { display: none !important; }
 
-html { background: var(--plastic); scrollbar-gutter: stable; }
+html { background: linear-gradient(var(--plastic-lit), var(--plastic)) fixed; scrollbar-gutter: stable; }
 
 body {
   margin: 0;
@@ -56,7 +63,7 @@ p, h1, h2, ol, ul { margin: 0; }
 }
 
 .masthead { display: flex; justify-content: space-between; }
-.wordmark { font-weight: 700; }
+.wordmark { font-weight: 700; text-shadow: 0 1px 0 var(--lip); }
 footer { color: var(--ink-soft); font-size: 0.875rem; }
 
 a { color: inherit; text-underline-offset: 0.2em; }
@@ -79,31 +86,63 @@ main {
   gap: 1rem;
 }
 
+/* The disc lies in a shallow well. The light stays where it is while the disc turns, so the
+   metal and the sheen are fixed and only the trace between them moves. */
+
 .disc {
   position: relative;
   width: min(100%, 100vh - 10rem);
   aspect-ratio: 1;
+  border: 0.45rem solid transparent;
   border-radius: 50%;
-  overflow: hidden; /* the trace is a square that turns */
+  background: linear-gradient(var(--well), var(--plastic-lit)) border-box;
+  box-shadow: inset 0 2px 4px var(--well-shade), 0 1px 0 var(--lip);
 }
 
-.disc > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-.disc circle { fill: none; }
-.disc-metal { stroke: var(--disc); }
-.disc-hub { stroke: var(--disc-hub); }
-.disc-ring { stroke: var(--disc-ring); }
+.disc::before, .disc::after, .disc > * {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.disc::before {
+  background: conic-gradient(from 20deg,
+    #d3d6d9, #f8f9fa 8%, #c9cdd1 17%, #adb2b7 30%, #dfe2e5 42%, #fbfcfc 52%, #c3c8cd 62%, #a9aeb4 78%, #d9dcdf 90%, #d3d6d9);
+  filter: brightness(var(--disc-light));
+  box-shadow: 0 0.5rem 0.9rem -0.2rem rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+/* Sheen over the music, then the clear middle and the spindle.
+   A CD has a radius of 60 mm, and its clear middle ends at 22 mm. */
+.disc::after {
+  background:
+    radial-gradient(circle closest-side at 48% 47%, rgb(255 255 255 / 0.55), transparent 9%),
+    radial-gradient(closest-side,
+      #3a3a3a 5%, #0c0c0c 6%, #2b2b2b 11%, #8a8a8a 11.8%, #1a1a1a 12.8%, #0f0f0f 17%, #777 17.6%, #6f7377 18.4%,
+      #cfd2d5 20.5% 26.5%, #8f9498 27.3%, #eef0f1 28.4%, #cdd0d3 29.5% 35.5%, #8b9095 36.4%, transparent 37%),
+    conic-gradient(from 20deg,
+      transparent 2%, rgb(255 255 255 / 0.62) 8%, transparent 14%,
+      transparent 40%, rgb(255 214 190 / 0.3) 46%, rgb(255 255 255 / 0.62) 52%, rgb(190 222 255 / 0.34) 57%, transparent 63%,
+      transparent 94%, rgb(190 222 255 / 0.25) 99%, transparent);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.35);
+}
 
 /* The pickup: a small lens that moves outward as the disc plays. */
+#arm { z-index: 1; }
+
 #arm i {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 0.7rem;
-  height: 0.7rem;
-  margin: -0.35rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin: -0.4rem;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px #161616;
+  background: radial-gradient(circle at 40% 30%, #ffc3a8, var(--accent-lit) 30%, var(--accent) 65%);
+  box-shadow: 0 0 0 2px #161616, 0 3px 4px 1px rgb(0 0 0 / 0.5);
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -115,20 +154,24 @@ main {
 
 .status { grid-area: status; }
 
-/* Above the controls, room is kept for a title of two lines, the artist and the timer, so the controls stay put. */
-main:has(#controls:not([hidden])) .status {
+/* The display. It has room for a title of two lines, the artist and the timer, so the controls stay put. */
+.screen {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  min-height: 9rem;
-  padding-bottom: 1.25rem;
+  justify-content: space-between;
+  min-height: 9.75rem;
+  padding: 0.9rem 1.1rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--screen-ink);
+}
+
+/* Smoked glass set into the plastic, for the display and for the track that is playing. */
+.screen, #tracks button[aria-current] {
+  background: linear-gradient(172deg, var(--screen-lit), var(--screen) 55%);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.75), inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 0 var(--lip);
 }
 
 h1 {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-size: 1.75rem;
   font-weight: 600;
   line-height: 1.15;
@@ -136,22 +179,30 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-#detail { color: var(--ink-soft); }
+/* Long track titles stop after two lines. */
+main:has(#controls:not([hidden])) h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+#detail { color: var(--screen-soft); }
 #detail:not(:empty) { margin-top: 0.35rem; }
-#time { min-height: 1.3em; margin-top: 0.25rem; font-size: 1.25rem; line-height: 1.3; }
+#time { color: var(--digits); font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
 #steps { margin-top: 0.75rem; padding-left: 1.25rem; }
 #steps li + li { margin-top: 0.35rem; }
 code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; }
-#connect { margin-top: 0.25rem; }
+#connect { margin-top: 1rem; }
 
-#controls { grid-area: controls; }
+#controls { grid-area: controls; padding-top: 1rem; }
 .faders { margin-top: 1.5rem; }
 .faders + div { margin-top: 1.5rem; }
 
 .note { color: var(--ink-soft); font-size: 0.9375rem; }
 #keys-note:not(:empty) { margin-top: 0.75rem; }
 
-/* Keys: flat caps with an edge, like the pads on the player. */
+/* Keys: rounded caps that stand above the plastic and sink when pressed. */
 
 .key {
   display: inline-flex;
@@ -159,51 +210,70 @@ code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; }
   justify-content: center;
   gap: 0.45rem;
   min-height: 2.75rem;
+  margin-bottom: 3px; /* the side of the cap */
   padding: 0 1rem;
   border: 0;
-  border-radius: 0.3rem;
-  background: var(--key);
+  border-radius: 0.4rem;
+  background: linear-gradient(var(--key-lit), var(--key));
   color: var(--ink);
   font: inherit;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 0 var(--key-shadow);
+  box-shadow: inset 0 1px 0 var(--key-gloss), 0 3px 0 var(--key-side), 0 5px 5px var(--cast);
   transition: transform 0.05s, box-shadow 0.05s;
 }
 
-.key:hover { background: var(--key-hover); }
-.key:active { background: var(--key-down); transform: translateY(2px); box-shadow: 0 0 0 var(--key-shadow); }
+.key:hover { filter: brightness(1.05); }
+.key:active { transform: translateY(3px); filter: brightness(0.94); box-shadow: inset 0 2px 4px var(--cast), 0 0 0 var(--key-side); }
 .key svg { width: 1rem; height: 1rem; fill: currentColor; }
 
-.key-accent { background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 0 var(--accent-shadow); }
-.key-accent:hover { background: var(--accent-hover); }
-.key-accent:active { background: var(--accent-down); box-shadow: 0 0 0 var(--accent-shadow); }
+.key-accent {
+  --key-lit: var(--accent-lit);
+  --key: var(--accent);
+  --key-side: var(--accent-side);
+  --key-gloss: var(--accent-gloss);
+  color: var(--accent-ink);
+}
 
-.key:disabled { color: var(--ink-off); background: var(--key-off); box-shadow: none; transform: none; cursor: not-allowed; }
+/* A key that is off lies flush and dull. */
+.key:disabled { transform: translateY(3px); filter: none; background: var(--key-off); color: var(--ink-off); box-shadow: 0 0 0 1px var(--well-shade); cursor: not-allowed; }
 
 .key-small { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.875rem; }
 
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
-.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+/* Keys that belong together share a well. */
+.keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 0.65rem;
+  background: var(--well);
+  box-shadow: inset 0 2px 4px var(--well-shade), 0 1px 0 var(--lip);
+}
+
 .keys .key { padding: 0 0.25rem; }
 
 /* Saving replaces a cue, so the three cues are outlined while a click would do that. */
-.is-saving .cue { outline: 2px solid var(--ink); }
+.is-saving .cue { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 /* One line is always kept for the note, which makes the gap before the tracks. */
 #cue-note { min-height: 1.45em; margin: 0.6rem 0 0.75rem; }
 
-/* Faders: a thin slot with a cap. */
+/* Faders: a slot cut into the plastic, with a ridged cap. */
 
 .faders { display: grid; grid-template-columns: auto 1fr 3rem auto; align-items: center; gap: 0.5rem 0.75rem; }
 .faders output { text-align: right; }
 label[for="speed"] { grid-column: 1; }
 
 input[type="range"] {
-  --slot: linear-gradient(to right, var(--track) var(--from, 0%), var(--ink) var(--from, 0%) var(--to), var(--track) var(--to));
+  --slot: linear-gradient(to right, transparent var(--from, 0%), var(--ink-soft) var(--from, 0%) var(--to), transparent var(--to)), var(--well);
+  --slot-shade: inset 0 2px 3px var(--well-shade), 0 1px 0 var(--lip);
+  --cap: linear-gradient(to right, transparent calc(50% - 1px), var(--ink) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(var(--key-lit), var(--key));
+  --cap-shade: inset 0 1px 0 var(--key-gloss), 0 2px 0 var(--key-side), 0 4px 5px var(--cast);
   appearance: none;
   width: 100%;
   height: 2.25rem;
@@ -212,19 +282,20 @@ input[type="range"] {
   cursor: pointer;
 }
 
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--slot); }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--slot); }
+input[type="range"]::-webkit-slider-runnable-track { height: 0.6rem; border-radius: 0.3rem; background: var(--slot); box-shadow: var(--slot-shade); }
+input[type="range"]::-moz-range-track { height: 0.6rem; border-radius: 0.3rem; background: var(--slot); box-shadow: var(--slot-shade); }
 
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  width: 0.75rem;
-  height: 1.5rem;
-  margin-top: calc(3px - 0.75rem);
-  border-radius: 0.2rem;
-  background: var(--ink);
+  width: 1.25rem;
+  height: 1.75rem;
+  margin-top: -0.625rem;
+  border-radius: 0.25rem;
+  background: var(--cap);
+  box-shadow: var(--cap-shade);
 }
 
-input[type="range"]::-moz-range-thumb { width: 0.75rem; height: 1.5rem; border: 0; border-radius: 0.2rem; background: var(--ink); }
+input[type="range"]::-moz-range-thumb { width: 1.25rem; height: 1.75rem; border: 0; border-radius: 0.25rem; background: var(--cap); box-shadow: var(--cap-shade); }
 
 input[type="range"]:disabled { cursor: not-allowed; opacity: 0.5; }
 
@@ -237,11 +308,12 @@ input[type="search"] {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0 0.9rem;
-  border: 1px solid var(--field-edge);
-  border-radius: 0.3rem;
+  border: 0;
+  border-radius: 0.4rem;
   background: var(--field);
   color: var(--ink);
   font: inherit;
+  box-shadow: inset 0 2px 4px var(--well-shade), inset 0 0 0 1px var(--well-shade), 0 1px 0 var(--lip);
 }
 
 input[type="search"]:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -285,7 +357,13 @@ input[type="search"]:focus { outline: 2px solid var(--ink); outline-offset: 1px;
 #more { margin-top: 0.5rem; }
 
 .album-head { display: flex; align-items: center; gap: 0.9rem; }
-.album-head img { flex: none; border-radius: 0.2rem; object-fit: cover; }
+
+/* The cover sits in a jewel case, with the hinge on the left and light across the front. */
+.case { position: relative; flex: none; padding-left: 0.5rem; border-radius: 0.2rem; background: linear-gradient(to right, #55555a, #1c1c1e 30%, #3a3a3d 75%, #0e0e0f); box-shadow: 0 1px 1px var(--cast), 0 4px 7px var(--cast); }
+.case:has([hidden]) { display: none; }
+.case img { display: block; border-radius: 0 0.2rem 0.2rem 0; object-fit: cover; }
+.case::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(125deg, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.1) 42%, transparent 42.5%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45); }
+
 .album-head div { flex: 1; min-width: 0; }
 .album-head p { color: var(--ink-soft); }
 h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
@@ -298,11 +376,11 @@ h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.2; overflow-wrap: any
 #tracks button:disabled::after { visibility: hidden; }
 #tracks.is-picking button::after { width: 0.9rem; height: 0.9rem; border: 2px solid var(--ink-soft); border-radius: 50%; background: none; clip-path: none; }
 
-#tracks button[aria-current] { background: var(--ink); color: var(--plastic); }
-#tracks button[aria-current]:enabled:hover { background: var(--current-hover); }
-#tracks button[aria-current] span:nth-child(odd) { color: inherit; }
-#tracks button[aria-current]::after { background: var(--plastic); }
-#tracks.is-picking button[aria-current]::after { border-color: var(--plastic); background: none; }
+#tracks button[aria-current] { color: var(--screen-ink); }
+#tracks button[aria-current]:enabled:hover { filter: brightness(1.25); }
+#tracks button[aria-current] span:nth-child(odd) { color: var(--digits); }
+#tracks button[aria-current]::after { background: var(--digits); }
+#tracks.is-picking button[aria-current]::after { border-color: var(--digits); background: none; }
 
 /* A narrow window, such as one next to a game: a small disc beside the status. */
 
@@ -310,7 +388,9 @@ h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.2; overflow-wrap: any
   main { grid-template: "deck status" auto "controls controls" auto / 7rem minmax(0, 1fr); gap: 1.25rem 1rem; }
   .deck { position: static; gap: 0.5rem; }
   h1 { font-size: 1.375rem; }
-  main:has(#controls:not([hidden])) .status { justify-content: flex-start; padding-bottom: 0; }
+  .screen { min-height: 9.25rem; padding: 0.7rem 0.85rem 0.6rem; }
+  #time { font-size: 1.25rem; }
+  #controls { padding-top: 0; }
 }
 
 @media (max-width: 30rem) {
@@ -330,23 +410,25 @@ h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.2; overflow-wrap: any
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --plastic: #1f1f1d;
+    --plastic: #20201e;
+    --plastic-lit: #2d2d2b;
     --ink: #ececea;
     --ink-soft: #b4b4b0;
-    --ink-off: #85857f;
-    --track: rgb(255 255 255 / 0.28);
-    --key: #343431;
-    --key-hover: #3d3d3a;
-    --key-down: #2a2a28;
-    --key-off: rgb(255 255 255 / 0.05);
-    --key-shadow: #0d0d0c;
-    --field: #2a2a28;
-    --field-edge: #77776f;
+    --ink-off: #92928c;
+    --key: #3a3a37;
+    --key-lit: #4e4e4a;
+    --key-side: #171716;
+    --key-gloss: rgb(255 255 255 / 0.22);
+    --key-off: #2b2b29;
+    --cast: rgb(0 0 0 / 0.5);
+    --well: #161615;
+    --well-shade: rgb(0 0 0 / 0.7);
+    --lip: rgb(255 255 255 / 0.1);
+    --field: #1a1a18;
     --row-hover: rgb(255 255 255 / 0.08);
-    --current-hover: #fff;
-    --disc: #c9c9c5;
-    --disc-hub: #8f8f8a;
-    --disc-ring: #6d6d68;
+    --screen: #0b0908;
+    --screen-lit: #1e1816;
+    --disc-light: 0.82;
     color-scheme: dark;
   }
 }

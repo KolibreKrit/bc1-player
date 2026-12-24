@@ -6,13 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://coverartarchive.org https://archive.org https://*.archive.org; media-src blob:; manifest-src 'self'; connect-src https://musicbrainz.org; base-uri 'none'; form-action 'none'">
   <title>BC-1 player</title>
   <meta name="description" content="Play the CD in a teenage engineering EP/BC-1 through your computer.">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dadad6">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1d">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e6e6e2">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2d2d2b">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- Raise v when these change, so a browser never mixes old and new files. -->
-  <link rel="stylesheet" href="style.css?v=5">
-  <script type="module" src="app.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script type="module" src="app.js?v=6"></script>
 </head>
 <body>
   <header class="masthead">
@@ -23,12 +23,6 @@
   <main>
     <section class="deck" aria-label="Disc">
       <div class="disc" aria-hidden="true">
-        <!-- In millimetres: a CD is 120 across with a 15 hole, and the data runs from 50 to 116. -->
-        <svg viewBox="0 0 120 120">
-          <circle class="disc-metal" cx="60" cy="60" r="41" stroke-width="38"/>
-          <circle class="disc-hub" cx="60" cy="60" r="14.75" stroke-width="14.5"/>
-          <circle class="disc-ring" cx="60" cy="60" r="17" stroke-width="0.6"/>
-        </svg>
         <canvas id="trace"></canvas>
         <div id="arm"><i></i></div>
       </div>
@@ -36,16 +30,18 @@
     </section>
 
     <div class="status">
-      <div role="status">
-        <h1 id="status"></h1>
-        <ol id="steps" hidden>
-          <li>Press Windows+R, type <code>mmsys.cpl</code> and press Enter.</li>
-          <li>On the Recording tab, right-click the list and tick Show Disabled Devices.</li>
-          <li>Right-click CD Player (BC-1) and choose Enable.</li>
-        </ol>
-        <p id="detail"></p>
+      <div class="screen">
+        <div role="status">
+          <h1 id="status"></h1>
+          <ol id="steps" hidden>
+            <li>Press Windows+R, type <code>mmsys.cpl</code> and press Enter.</li>
+            <li>On the Recording tab, right-click the list and tick Show Disabled Devices.</li>
+            <li>Right-click CD Player (BC-1) and choose Enable.</li>
+          </ol>
+          <p id="detail"></p>
+        </div>
+        <p id="time"></p>
       </div>
-      <p id="time"></p>
       <button id="connect" class="key key-accent" type="button" hidden>Connect the BC-1</button>
     </div>
 
@@ -100,7 +96,7 @@
 
       <section id="album" aria-label="Tracks" hidden>
         <div class="album-head">
-          <img id="cover" alt="" width="56" height="56" hidden>
+          <span class="case"><img id="cover" alt="" width="56" height="56" hidden></span>
           <div>
             <h2 id="album-title"></h2>
             <p id="album-artist"></p>

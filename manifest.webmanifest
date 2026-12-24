@@ -4,7 +4,7 @@
   "description": "Play the CD in an EP/BC-1 through this computer.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#dadad6",
-  "theme_color": "#dadad6",
+  "background_color": "#e6e6e2",
+  "theme_color": "#e6e6e2",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
