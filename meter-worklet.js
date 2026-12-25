@@ -1,15 +1,16 @@
 // Measures RMS loudness on the audio thread so the main thread only wakes on
-// loudness transitions or at the trace interval (and never while idle and silent).
+// loudness transitions or at the 100 ms meter interval (and never while idle and silent).
 
 const SILENT = 1e-5;
 const QUIET = 1e-3;
 const SUB_SECONDS = 0.05;    // 50 ms classification window
-const REPORT_SECONDS = 0.25; // 250 ms periodic report while active or sounding
+const REPORT_SECONDS = 0.1;  // 100 ms periodic report while active or sounding
 
 class MeterProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.active = false;
+    this.gen = 0;
     this.subSumSq = 0;
     this.subSamples = 0;
     this.pendingZone = 0;
@@ -19,6 +20,14 @@ class MeterProcessor extends AudioWorkletProcessor {
     this.reportTarget = Math.max(this.subTarget, Math.round(sampleRate * REPORT_SECONDS));
 
     this.port.onmessage = ({ data }) => {
+      if (data?.reset) {
+        this.subSumSq = 0;
+        this.subSamples = 0;
+        this.pendingZone = 0;
+        this.pendingSumSq = 0;
+        this.pendingSamples = 0;
+      }
+      if (typeof data?.gen === 'number') this.gen = data.gen;
       if (typeof data?.active === 'boolean') this.active = data.active;
     };
   }
@@ -29,7 +38,7 @@ class MeterProcessor extends AudioWorkletProcessor {
     const seconds = this.pendingSamples / sampleRate;
     this.pendingSumSq = 0;
     this.pendingSamples = 0;
-    this.port.postMessage({ rms, seconds });
+    this.port.postMessage({ rms, seconds, gen: this.gen });
   }
 
   process(inputs) {
@@ -64,8 +73,8 @@ class MeterProcessor extends AudioWorkletProcessor {
 
     const subRms = Math.sqrt(this.subSumSq / this.subSamples);
     const subZone = subRms <= SILENT ? 0 : subRms < QUIET ? 1 : 2;
-
     const wokeFromSilence = this.pendingZone === 0 && subZone !== 0;
+
     if (subZone !== this.pendingZone) {
       if (this.pendingSamples > 0 && (this.active || this.pendingZone !== 0)) this.flush();
       else { this.pendingSumSq = 0; this.pendingSamples = 0; }

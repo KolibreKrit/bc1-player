@@ -8,24 +8,39 @@ let askedAt = 0;
 const searchCache = new Map();
 const releaseCache = new Map();
 
+function getCached(cache, key) {
+  if (!cache.has(key)) return undefined;
+  const value = cache.get(key);
+  // Refresh insertion order for LRU eviction.
+  cache.delete(key);
+  cache.set(key, value);
+  return value;
+}
+
 function remember(cache, key, value) {
   if (cache.has(key)) cache.delete(key);
   else if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
   cache.set(key, value);
 }
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function pause(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 async function ask(url, signal) {
   for (let attempt = 1; ; attempt += 1) {
-    await pause(Math.max(0, askedAt + SPACING - Date.now()));
+    await pause(Math.max(0, askedAt + SPACING - Date.now()), signal);
     signal?.throwIfAborted();
     askedAt = Date.now();
     const response = await fetch(url, { signal });
     if (response.ok) return response.json();
     if (response.status !== 503 || attempt === 6) throw new Error(`MusicBrainz answered ${response.status}`);
-    const retryAfter = Number(response.headers?.get('Retry-After'));
-    if (retryAfter > 0) askedAt = Date.now() + retryAfter * 1000 - SPACING;
   }
 }
 
@@ -55,9 +70,10 @@ export function toDiscs(releases) {
 
 export async function findAlbums(text, signal) {
   const key = text.trim().toLowerCase();
-  if (searchCache.has(key)) {
+  const cached = getCached(searchCache, key);
+  if (cached !== undefined) {
     signal?.throwIfAborted();
-    return searchCache.get(key);
+    return cached;
   }
   const query = new URLSearchParams({ query: text, dismax: 'true', limit: '50', fmt: 'json' });
   const discs = toDiscs((await ask(`${API}?${query}`, signal)).releases ?? []);
@@ -66,8 +82,8 @@ export async function findAlbums(text, signal) {
 }
 
 export async function loadAlbum({ id, disc }, signal) {
-  let release = releaseCache.get(id);
-  if (release) {
+  let release = getCached(releaseCache, id);
+  if (release !== undefined) {
     signal?.throwIfAborted();
   } else {
     release = await ask(`${API}/${id}?inc=recordings+artist-credits&fmt=json`, signal);

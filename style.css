@@ -37,6 +37,7 @@
   --screen-ink: #f3efec;
   --screen-soft: #b9b1ad;
   --digits: #ff6d3f;
+  --disc-filter: none;
   color-scheme: light;
 }
 
@@ -120,6 +121,7 @@ main {
 .disc::before {
   background: conic-gradient(from 20deg,
     #d3d6d9, #f8f9fa 8%, #c9cdd1 17%, #adb2b7 30%, #dfe2e5 42%, #fbfcfc 52%, #c3c8cd 62%, #a9aeb4 78%, #d9dcdf 90%, #d3d6d9);
+  filter: var(--disc-filter);
   box-shadow: 0 0.5rem 0.9rem -0.2rem rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.5);
 }
 
@@ -337,8 +339,6 @@ input[type="search"]:focus { outline: 2px solid var(--ink); outline-offset: 1px;
 /* Rows. The mark at the end shows that the row can be clicked. */
 
 #results, #tracks { margin: 0.5rem -0.75rem 0; padding: 0; list-style: none; }
-#results li { content-visibility: auto; contain-intrinsic-size: auto 3.75rem; }
-#tracks li { content-visibility: auto; contain-intrinsic-size: auto 2.5rem; }
 
 #results button, #tracks button {
   display: grid;
@@ -481,8 +481,7 @@ h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.2; }
     --row-hover: rgb(255 255 255 / 0.08);
     --screen: #0b0908;
     --screen-lit: #1e1816;
+    --disc-filter: brightness(0.82);
     color-scheme: dark;
   }
-
-  .disc::before { filter: brightness(0.82); }
 }

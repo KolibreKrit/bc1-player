@@ -1,7 +1,7 @@
 // The BC-1 is a USB audio input plus a MIDI input. It never says what it is doing, so
 // "playing" here means "sound is arriving", and the track is worked out in follow.js.
 
-import { Follower } from './follow.js';
+import { Follower, planTrackPresses } from './follow.js?v=8';
 
 const IS_BC1 = /\bBC-1\b|2367:9d24/i;
 const ON_WINDOWS = /Windows/.test(navigator.userAgent);
@@ -16,6 +16,7 @@ const RESULTS_SHOWN = 5;
 const SPIN_UP_LIMIT = 25_000; // discs take about 8 s to start
 const SILENCE_LIMIT = 15_000; // longer than the gap between tracks
 const STOP_TAIL = 1_500;      // sound still arriving just after Stop
+const WORKLET_TIMEOUT = 2_000;
 const SILENT = 1e-5;
 
 // Browsers assume inputs are voice microphones. All of that has to be off for music.
@@ -50,6 +51,7 @@ let midiBusy = false;   // another program has the BC-1's controls
 let midi = null;
 let output = null;
 let stream = null;
+let streamGen = 0;      // incremented on every close/open to discard stale worklet messages
 let play = 'idle';      // 'idle' | 'starting' | 'playing' | 'paused' | 'no-sound'
 let askedAt = 0;
 let soundAt = 0;
@@ -64,9 +66,12 @@ let picking = false;    // the next click in the track list says which track is 
 let saving = false;     // the next click on a cue replaces it
 let cueNote = '';
 
-// Lazy-loaded only when the person searches for track names.
+// Lazy-loaded only when the person searches for track names; failed loads retry next time.
 let albumsModule = null;
-const getAlbums = () => (albumsModule ??= import('./albums.js'));
+const getAlbums = () => (albumsModule ??= import('./albums.js?v=8').catch((error) => {
+  albumsModule = null;
+  throw error;
+}));
 
 // The disc plays through a media element rather than Web Audio, because the BC-1 and the
 // computer's output run on separate clocks. The element corrects for the drift; Web Audio
@@ -78,26 +83,32 @@ let audio = null;
 let fallbackTimer = 0;
 let spinUpTimer = 0;
 let tickedAt = 0;
-let unlockArmed = false;
+let unlockListener = null;
+let unlocking = false;
+
+function disarmUnlock() {
+  if (!unlockListener) return;
+  removeEventListener('pointerdown', unlockListener);
+  removeEventListener('keydown', unlockListener);
+  unlockListener = null;
+}
 
 function armUnlock() {
-  if (unlockArmed || !audio) return;
+  if (unlockListener || !audio) return;
   if (!speakerBlocked && audio.context.state === 'running') return;
-  unlockArmed = true;
-  const unlock = () => {
-    if (!unlockArmed) return;
-    unlockArmed = false;
-    removeEventListener('pointerdown', unlock);
-    removeEventListener('keydown', unlock);
-    if (!audio || (!speakerBlocked && audio.context.state === 'running')) return;
-    Promise.all([audio.context.resume(), startSpeaker()]).then(() => {
-      if (speakerBlocked || audio.context.state !== 'running') armUnlock();
+  unlockListener = () => {
+    if (unlocking || !audio) return;
+    if (!speakerBlocked && audio.context.state === 'running') { disarmUnlock(); return; }
+    unlocking = true;
+    Promise.all([audio.context.resume().catch(() => {}), startSpeaker()]).finally(() => {
+      unlocking = false;
+      if (!audio || (!speakerBlocked && audio.context.state === 'running')) disarmUnlock();
       updateMediaSession();
       render();
     });
   };
-  addEventListener('pointerdown', unlock, { passive: true });
-  addEventListener('keydown', unlock, { passive: true });
+  addEventListener('pointerdown', unlockListener, { passive: true });
+  addEventListener('keydown', unlockListener, { passive: true });
 }
 
 async function startSpeaker() {
@@ -126,23 +137,37 @@ function createAudio() {
 
 async function initMeter(state) {
   if (state.context.audioWorklet) {
+    let timer = 0;
     try {
-      await state.context.audioWorklet.addModule('./meter-worklet.js');
+      await Promise.race([
+        state.context.audioWorklet.addModule('./meter-worklet.js?v=8'),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), WORKLET_TIMEOUT); }),
+      ]);
+      clearTimeout(timer);
       const meter = new AudioWorkletNode(state.context, 'bc1-meter', { numberOfInputs: 1, numberOfOutputs: 1 });
       const sink = new GainNode(state.context, { gain: 0 });
       meter.connect(sink).connect(state.context.destination);
-      meter.port.onmessage = ({ data }) => onLevel(data.rms, data.seconds, performance.now());
+      meter.port.onmessage = ({ data }) => {
+        if (!state.source || !stream || data.gen !== streamGen) return;
+        onLevel(data.rms, data.seconds, performance.now());
+      };
       state.meter = meter;
       state.sink = sink;
       return;
-    } catch { /* fall back to AnalyserNode */ }
+    } catch {
+      clearTimeout(timer);
+      // Fall back to AnalyserNode if the worklet fails or stalls.
+    }
   }
-  state.analyser = new AnalyserNode(state.context, { fftSize: 1024 });
-  state.samples = new Float32Array(1024);
+  state.analyser = new AnalyserNode(state.context, { fftSize: 2048 });
+  state.samples = new Float32Array(2048);
 }
 
-function syncMeterActive() {
-  audio?.meter?.port.postMessage({ active: play === 'playing' || play === 'starting' });
+function syncMeterActive(reset = false) {
+  if (!audio?.meter) return;
+  const msg = { active: play === 'playing' || play === 'starting', gen: streamGen };
+  if (reset) msg.reset = true;
+  audio.meter.port.postMessage(msg);
 }
 
 function clearSpinUpTimer() {
@@ -188,6 +213,7 @@ function level() {
 }
 
 function pollAnalyser() {
+  if (!stream || !audio?.source) return;
   const now = performance.now();
   const seconds = (now - tickedAt) / 1000;
   tickedAt = now;
@@ -195,6 +221,7 @@ function pollAnalyser() {
 }
 
 function closeStream() {
+  streamGen += 1;
   stopFallbackPolling();
   clearSpinUpTimer();
   audio?.source?.disconnect();
@@ -204,9 +231,21 @@ function closeStream() {
   stream = null;
   if (play === 'playing') awaySince = performance.now();
   play = 'idle';
+  follower?.unconfirm();
   trace.pause();
-  syncMeterActive();
+  syncMeterActive(true);
   if (audio && audio.context.state === 'running') audio.context.suspend().catch(() => {});
+}
+
+async function attachMeter(myStream, myGen) {
+  await audio.meterReady;
+  if (stream !== myStream || streamGen !== myGen) return;
+  audio.source = new MediaStreamAudioSourceNode(audio.context, { mediaStream: myStream });
+  audio.source.connect(audio.meter ?? audio.analyser);
+  syncMeterActive(true);
+  audio.context.resume().catch(() => {});
+  if (audio.context.state !== 'running') armUnlock();
+  if (!audio.meter) startFallbackPolling();
 }
 
 // Finding the BC-1. This runs again whenever a device comes or goes.
@@ -232,16 +271,13 @@ async function updateAudio() {
     closeStream();
     if (input) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { ...MUSIC, deviceId: { exact: input.deviceId } } });
-      stream.getAudioTracks()[0].onended = refreshAudio;
-      await audio.meterReady;
-      audio.source = new MediaStreamAudioSourceNode(audio.context, { mediaStream: stream });
-      audio.source.connect(audio.meter ?? audio.analyser);
-      audio.context.resume().catch(() => {});
-      if (audio.context.state !== 'running') armUnlock();
-      if (!audio.meter) startFallbackPolling();
-      syncMeterActive();
-      speaker.srcObject = stream;
+      const myStream = stream;
+      const myGen = (streamGen += 1);
+      myStream.getAudioTracks()[0].onended = refreshAudio;
+      // Start playback right away so sound never waits on downloading the loudness worklet.
+      speaker.srcObject = myStream;
       await startSpeaker();
+      attachMeter(myStream, myGen);
     }
     problem = null;
     retries = 0;
@@ -260,16 +296,26 @@ async function updateAudio() {
   }
 }
 
+let midiRetries = 0;
+let lastSentSpeed = null;
+
 async function updateMidi() {
   const found = midi && [...midi.outputs.values()].find((port) => port.state === 'connected' && IS_BC1.test(port.name));
-  if (!found) { output = null; midiBusy = false; return; }
+  if (!found) { output = null; lastSentSpeed = null; midiBusy = false; midiRetries = 0; return; }
   if (found === output && output.connection === 'open') return;
   try {
     output = await found.open();
+    lastSentSpeed = null;
     midiBusy = false;
+    midiRetries = 0;
   } catch {
     output = null;
-    midiBusy = true;
+    lastSentSpeed = null;
+    if (midiRetries++ < 5) {
+      setTimeout(refreshMidi, 1000);
+    } else {
+      midiBusy = true;
+    }
   }
 }
 
@@ -301,12 +347,21 @@ function refreshMidi() {
   return midiRefreshing;
 }
 
+function onDeviceChange() {
+  refreshAudio();
+  if (midi) refreshMidi();
+}
+
 async function initMidi() {
   if (midi || problem === 'mic-blocked') return;
   try {
     midi = await navigator.requestMIDIAccess();
     midiBlocked = false;
-    midi.onstatechange = (event) => { if (IS_BC1.test(event.port.name)) refreshMidi(); };
+    midi.onstatechange = (event) => {
+      if (!IS_BC1.test(event.port.name)) return;
+      refreshMidi();
+      if (!stream) refreshAudio();
+    };
   } catch {
     midiBlocked = true;
   }
@@ -317,7 +372,7 @@ async function connect() {
   connected = connecting = true;
   audio ??= createAudio();
   audio.context.resume().catch(() => {});
-  navigator.mediaDevices.ondevicechange = refreshAudio;
+  navigator.mediaDevices.ondevicechange = onDeviceChange;
   render();
   if (asking) {
     // First-time connect: request microphone first, then MIDI so prompts stay orderly.
@@ -369,6 +424,7 @@ function pauseDisc() {
   if (!send(CONTROL.play)) return;
   clearSpinUpTimer();
   play = 'paused';
+  follower?.unconfirm();
   trace.pause();
   ignoreSoundUntil = Math.max(now, queuedUntil) + 500;
   changed();
@@ -383,6 +439,7 @@ function stopDisc() {
   }
   clearSpinUpTimer();
   play = 'idle';
+  follower?.unconfirm();
   trace.pause();
   awaySince = 0;
   ignoreSoundUntil = Math.max(performance.now(), queuedUntil) + STOP_TAIL;
@@ -395,26 +452,11 @@ function skip(direction) {
   changed();
 }
 
-// Use relative skips when the current track is known with confidence; otherwise home back to
-// track 1 (going back never passes track 1) and count forward.
 function playTrack(index) {
   if (!output) return;
   const wasPlaying = play === 'playing';
   if (!wasPlaying && !send(CONTROL.stop)) return;
-  let presses = null;
-  if (wasPlaying && follower.sure && follower.index !== null) {
-    if (index > follower.index) {
-      presses = Array(index - follower.index).fill(CONTROL.next);
-    } else if (follower.at !== null && (follower.at > 2.5 || follower.at < 0.5)) {
-      const steps = (follower.index - index) + (follower.at > 1.6 ? 1 : 0);
-      if (steps > 0) presses = Array(steps).fill(CONTROL.previous);
-    } else if (index === 0) {
-      presses = Array(follower.index + 2).fill(CONTROL.previous);
-    }
-  }
-  if (!presses) {
-    presses = [...Array(album.tracks.length + 5).fill(CONTROL.previous), ...Array(index).fill(CONTROL.next)];
-  }
+  const { presses, confirmed } = planTrackPresses(follower, index, wasPlaying, CONTROL);
   let at = Math.max(performance.now(), queuedUntil) + (wasPlaying ? 0 : 200);
   for (const press of presses) { send(press, 127, at); at += PRESS_SPACING; }
   if (!wasPlaying) {
@@ -426,7 +468,7 @@ function playTrack(index) {
   }
   queuedUntil = at + PRESS_SPACING;
   awaySince = 0;
-  follower.begin(index, wasPlaying ? (at - performance.now()) / 1000 : 0);
+  follower.begin(index, wasPlaying ? (at - performance.now()) / 1000 : 0, confirmed);
   changed();
 }
 
@@ -468,7 +510,7 @@ function useCue(i) {
     cueNote = '';
     awaySince = 0;
     const spot = album?.cues[i];
-    if (spot) follower.set(spot.index, spot.at);
+    if (spot) follower.set(spot.index, spot.at, false);
     else if (album) { follower.lost(); picking = true; }
   }
   changed();
@@ -666,7 +708,7 @@ async function chooseDisc(disc, count) {
 
 // Disc trace. One turn is a minute, so a full 80-minute disc fills the data area.
 // Rotation runs on the compositor via WAAPI instead of a 60+ Hz rAF loop, and the
-// canvas keeps a fixed backing store so resizing the window never triggers O(N) redraws.
+// canvas keeps a high-DPI backing store that only reallocates on DPR changes or growth.
 
 const SLOT = 250; // ms of music for each step of the trace
 const TURNS = 80;
@@ -693,15 +735,15 @@ const trace = {
   backingLogical: 0,
 
   init() {
-    this.ensureBacking(false);
+    this.ensureBacking();
     this.syncMotion();
     this.positionArm(0);
   },
 
-  ensureBacking(allowGrow = true) {
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    const logical = Math.max(432, Math.round(ui.trace.clientWidth || 432));
-    if (this.backingDpr === dpr && (!allowGrow || logical <= this.backingLogical)) return;
+  ensureBacking(width = 0) {
+    const dpr = Math.min(3, Math.max(2, devicePixelRatio || 1));
+    const logical = Math.max(432, Math.round(width || ui.trace.clientWidth || 432));
+    if (this.backingDpr === dpr && logical <= this.backingLogical) return;
     this.backingDpr = dpr;
     this.backingLogical = logical;
     const size = Math.round(logical * dpr);
@@ -743,13 +785,13 @@ const trace = {
     if (this.anim?.playState === 'running') this.anim.pause();
   },
 
-  clear() {
+  clear(pauseAnim = true) {
     this.count = 0;
-    this.startedAt = 0;
+    this.startedAt = pauseAnim ? 0 : performance.now();
     this.drawing.clearRect(0, 0, ui.trace.width, ui.trace.height);
     if (this.anim) {
       this.anim.currentTime = 0;
-      this.anim.pause();
+      if (pauseAnim) this.anim.pause();
     }
     this.positionArm(0);
   },
@@ -758,7 +800,7 @@ const trace = {
     if (!this.startedAt) this.startedAt = now - this.count * SLOT;
     const due = Math.floor((now - this.startedAt) / SLOT);
     if (due <= this.count) return;
-    if (due >= MAX_SLOTS) { this.clear(); return; }
+    if (due >= MAX_SLOTS) { this.clear(false); return; }
     const loudness = rms > SILENT ? Math.max(0.12, Math.min(1, 1 + (20 * Math.log10(rms)) / 48)) : 0;
     const bucket = loudness ? 1 + Math.round(((loudness - 0.12) / 0.88) * (BUCKETS - 1)) : 0;
     while (this.count < due) {
@@ -819,9 +861,12 @@ const trace = {
 };
 
 still.addEventListener('change', () => trace.syncMotion());
-addEventListener('resize', () => {
-  if (Math.min(2, devicePixelRatio || 1) !== trace.backingDpr) trace.ensureBacking(false);
-}, { passive: true });
+new ResizeObserver((entries) => {
+  const entry = entries[0];
+  const width = Math.round(entry?.contentBoxSize?.[0]?.inlineSize || entry?.contentRect?.width || 0);
+  const dpr = Math.min(3, Math.max(2, devicePixelRatio || 1));
+  if (dpr !== trace.backingDpr || width > trace.backingLogical) trace.ensureBacking(width);
+}).observe(ui.trace);
 
 // Watching the sound
 
@@ -834,7 +879,11 @@ function onLevel(rms, seconds, now) {
     play = 'playing';
     clearSpinUpTimer();
     if (awaySince) {
-      if (follower) { follower.advance(((now - awaySince) / 1000) * (speedPercent() / 100)); follower.sure = false; }
+      if (follower) {
+        follower.advance(((now - awaySince) / 1000) * (speedPercent() / 100));
+        follower.sure = false;
+        follower.unconfirm();
+      }
       awaySince = 0;
     }
   } else if (play === 'starting' && now - askedAt > SPIN_UP_LIMIT) {
@@ -842,6 +891,7 @@ function onLevel(rms, seconds, now) {
     play = 'no-sound';
   } else if (play === 'playing' && now - soundAt > SILENCE_LIMIT) {
     play = 'idle';
+    follower?.unconfirm();
     if (follower && follower.index === follower.last) follower.lost(); // the disc has ended
   }
   if (play === 'playing') {
@@ -882,7 +932,7 @@ function message() {
   if (!connected) return ['Play CDs from the BC-1 through this computer', ALLOW_BOTH];
   if (problem === 'mic-blocked') return ['Microphone access is blocked', 'Allow the microphone in the site settings next to the address, then reload.'];
   if (problem === 'audio-busy') return ['Another app is using the BC-1', 'Close it, then unplug the BC-1 and plug it back in.'];
-  if (connecting || (!stream && retries)) return ['Connecting to the BC-1', asking ? ALLOW_BOTH : ''];
+  if (connecting || (!stream && (audioRefreshing || retries))) return ['Connecting to the BC-1', asking ? ALLOW_BOTH : ''];
   if (soundDisabled()) return ['The BC-1’s sound is disabled in Windows', ''];
   if (!stream && output) return ['Can’t find the BC-1’s sound', 'Unplug the BC-1 and plug it back in.'];
   if (!stream) return ['Plug in the BC-1 and turn it on', ''];
@@ -897,7 +947,7 @@ function message() {
 }
 
 // Windows can keep the BC-1's sound disabled, which hides it from the browser, while MIDI works.
-const soundDisabled = () => ON_WINDOWS && connected && !connecting && !problem && !retries && !stream && Boolean(output);
+const soundDisabled = () => ON_WINDOWS && connected && !connecting && !audioRefreshing && !problem && !retries && !stream && Boolean(output);
 
 function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
@@ -943,7 +993,7 @@ function render() {
   let keysNote = '';
   if (midiBlocked) keysNote = 'To use these buttons, allow MIDI devices in the site settings next to the address, then reload.';
   else if (midiBusy) keysNote = 'Another app is controlling the BC-1. Close it, then reload.';
-  else if (!output) keysNote = 'Can’t find the BC-1’s controls. Unplug it and plug it back in.';
+  else if (!output && !midiRefreshing) keysNote = 'Can’t find the BC-1’s controls. Unplug it and plug it back in.';
   setText(ui.keysNote, keysNote);
 
   if (play !== 'playing') cueNote = '';
@@ -1008,7 +1058,6 @@ ui.next.addEventListener('click', COMMANDS.next);
 ui.previous.addEventListener('click', COMMANDS.previous);
 
 let pendingSpeedFrame = 0;
-let lastSentSpeed = NORMAL_SPEED;
 
 ui.speed.addEventListener('input', () => {
   const value = Number(ui.speed.value);
@@ -1018,20 +1067,26 @@ ui.speed.addEventListener('input', () => {
     pendingSpeedFrame = 0;
     const latest = Number(ui.speed.value);
     if (latest === lastSentSpeed) return;
-    lastSentSpeed = latest;
-    send(CONTROL.speed, latest);
+    if (send(CONTROL.speed, latest)) lastSentSpeed = latest;
   });
 });
 
 ui.speedReset.addEventListener('click', () => {
   if (pendingSpeedFrame) { cancelAnimationFrame(pendingSpeedFrame); pendingSpeedFrame = 0; }
   setSpeed(NORMAL_SPEED);
-  lastSentSpeed = NORMAL_SPEED;
-  send(CONTROL.speed, NORMAL_SPEED);
+  if (send(CONTROL.speed, NORMAL_SPEED)) lastSentSpeed = NORMAL_SPEED;
 });
 
 ui.cues.forEach((button, i) => button.addEventListener('click', () => useCue(i)));
 ui.saveCue.addEventListener('click', () => { saving = !saving; cueNote = ''; render(); });
+
+ui.query.addEventListener('focus', () => {
+  const link = document.createElement('link');
+  link.rel = 'preconnect';
+  link.href = 'https://musicbrainz.org';
+  link.crossOrigin = 'anonymous';
+  document.head.append(link);
+}, { once: true });
 
 ui.search.addEventListener('submit', search);
 ui.more.addEventListener('click', showMoreResults);
