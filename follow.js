@@ -4,8 +4,8 @@
 const QUIET = 1e-3;         // about -60 dB: low enough to be the gap between two tracks
 const DIGITAL_SILENCE = 1e-5;
 const GAP = 0.3;            // seconds
-const NEAR_END = 6;         // how far the count may be out when a gap is taken as a track change
-const RESTARTS_AFTER = 1.6; // Previous restarts the track from here on, as measured on a BC-1
+export const NEAR_END = 6;         // how far the count may be out when a gap is taken as a track change
+export const RESTARTS_AFTER = 1.6; // Previous restarts the track from here on, as measured on a BC-1
 
 export class Follower {
   constructor(lengths) {
@@ -17,7 +17,12 @@ export class Follower {
     this.index = null;
     this.at = null;       // seconds into the track, or null when only the track is known
     this.sure = true;
+    this.confirmed = false;
     this.settle();
+  }
+
+  unconfirm() {
+    this.confirmed = false;
   }
 
   settle() {
@@ -32,28 +37,30 @@ export class Follower {
   get last() { return this.lengths.length - 1; }
 
   // The person said which track is playing, or the page knows the exact spot.
-  set(index, at = null) {
+  set(index, at = null, confirmed = false) {
     this.settle();
     this.index = index;
     this.at = at;
     this.sure = true;
+    this.confirmed = confirmed;
   }
 
   // A skip was sent: the track starts once the sound has dropped out and come back.
-  begin(index, hold = 0) {
-    this.set(index, 0);
+  begin(index, hold = 0, confirmed = false) {
+    this.set(index, 0, confirmed);
     this.waiting = 3;
     this.hold = hold;
   }
 
   next() {
-    if (this.index !== null && this.index < this.last) this.begin(this.index + 1);
+    if (this.index !== null && this.index < this.last) this.begin(this.index + 1, 0, this.confirmed);
   }
 
   previous() {
     if (this.index === null) return;
     const restarts = this.at === null || this.at > RESTARTS_AFTER;
-    this.begin(restarts ? this.index : Math.max(0, this.index - 1));
+    const clearBoundary = this.at !== null && (this.at > RESTARTS_AFTER + 1 || this.at < 0.5);
+    this.begin(restarts ? this.index : Math.max(0, this.index - 1), 0, this.confirmed && clearBoundary);
   }
 
   advance(seconds) {
@@ -64,6 +71,7 @@ export class Follower {
       this.at -= this.lengths[this.index];
       this.index += 1;
       this.byClock = true;
+      this.confirmed = false; // clock-only advance without hearing a track gap
     }
   }
 
@@ -103,9 +111,45 @@ export class Follower {
     } else if (this.index < this.last && (left === null ? quiet >= 0.5 : quiet >= GAP && left <= NEAR_END)) {
       this.index += 1;
       this.at = 0;
-    } else if (silent < 3) {
-      if (silent >= 0.5) this.sure = false; // sounds like a skip made on the BC-1
-      this.advance(silent * speed);
+    } else {
+      if (silent >= 0.5) this.confirmed = false;
+      if (silent < 3) {
+        if (silent >= 0.5) this.sure = false; // sounds like a skip made on the BC-1
+        this.advance(silent * speed);
+      }
     }
   }
+}
+
+// Compute the MIDI button presses to reach `index`. Relative skips are only used when
+// the current position is confirmed, settled, and safely away from track boundaries;
+// otherwise home back to track 1 (going back never passes track 1) and count forward.
+export function planTrackPresses(follower, index, wasPlaying, controls) {
+  const count = follower.lengths.length;
+  if (
+    wasPlaying
+    && follower.confirmed
+    && follower.sure
+    && follower.index !== null
+    && follower.at !== null
+    && follower.waiting <= 0
+    && follower.hold <= 0
+    && !follower.byClock
+  ) {
+    const length = follower.lengths[follower.index];
+    const awayFromEnd = length !== null && (length - follower.at) > NEAR_END;
+    if (awayFromEnd) {
+      if (index > follower.index) {
+        return { presses: Array(index - follower.index).fill(controls.next), confirmed: true };
+      }
+      if (follower.at > RESTARTS_AFTER + 1 || follower.at < 0.5) {
+        const steps = (follower.index - index) + (follower.at > RESTARTS_AFTER ? 1 : 0);
+        if (steps > 0) return { presses: Array(steps).fill(controls.previous), confirmed: true };
+      }
+    }
+  }
+  return {
+    presses: [...Array(count + 5).fill(controls.previous), ...Array(index).fill(controls.next)],
+    confirmed: true,
+  };
 }
