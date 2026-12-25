@@ -2,7 +2,17 @@
 
 const API = 'https://musicbrainz.org/ws/2/release';
 const SPACING = 1100; // MusicBrainz allows one request a second
+const CACHE_LIMIT = 50;
 let askedAt = 0;
+
+const searchCache = new Map();
+const releaseCache = new Map();
+
+function remember(cache, key, value) {
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+}
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -14,6 +24,8 @@ async function ask(url, signal) {
     const response = await fetch(url, { signal });
     if (response.ok) return response.json();
     if (response.status !== 503 || attempt === 6) throw new Error(`MusicBrainz answered ${response.status}`);
+    const retryAfter = Number(response.headers?.get('Retry-After'));
+    if (retryAfter > 0) askedAt = Date.now() + retryAfter * 1000 - SPACING;
   }
 }
 
@@ -42,12 +54,25 @@ export function toDiscs(releases) {
 }
 
 export async function findAlbums(text, signal) {
+  const key = text.trim().toLowerCase();
+  if (searchCache.has(key)) {
+    signal?.throwIfAborted();
+    return searchCache.get(key);
+  }
   const query = new URLSearchParams({ query: text, dismax: 'true', limit: '50', fmt: 'json' });
-  return toDiscs((await ask(`${API}?${query}`, signal)).releases ?? []);
+  const discs = toDiscs((await ask(`${API}?${query}`, signal)).releases ?? []);
+  remember(searchCache, key, discs);
+  return discs;
 }
 
 export async function loadAlbum({ id, disc }, signal) {
-  const release = await ask(`${API}/${id}?inc=recordings+artist-credits&fmt=json`, signal);
+  let release = releaseCache.get(id);
+  if (release) {
+    signal?.throwIfAborted();
+  } else {
+    release = await ask(`${API}/${id}?inc=recordings+artist-credits&fmt=json`, signal);
+    remember(releaseCache, id, release);
+  }
   const artist = credit(release['artist-credit']);
   return {
     id,

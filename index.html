@@ -10,9 +10,13 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2d2d2b">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="follow.js">
+  <link rel="preconnect" href="https://musicbrainz.org">
+  <link rel="dns-prefetch" href="https://coverartarchive.org">
   <!-- Raise v when these change, so a browser never mixes old and new files. -->
-  <link rel="stylesheet" href="style.css?v=7">
-  <script type="module" src="app.js?v=7"></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script type="module" src="app.js?v=8"></script>
 </head>
 <body>
   <header class="masthead">
@@ -99,7 +103,7 @@
 
       <section id="album" aria-label="Tracks" hidden>
         <div class="album-head">
-          <span class="case"><img id="cover" alt="" width="56" height="56" hidden></span>
+          <span class="case"><img id="cover" alt="" width="56" height="56" decoding="async" hidden></span>
           <div>
             <h2 id="album-title" tabindex="-1"></h2>
             <p id="album-artist"></p>
